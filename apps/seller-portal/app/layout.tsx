@@ -1,20 +1,40 @@
 import "./globals.css";
+import type { Metadata, Viewport } from "next";
+import { GeistMono } from "geist/font/mono";
+import { GeistSans } from "geist/font/sans";
 import type { ReactNode } from "react";
-import Link from "next/link";
-export default function Layout({ children }: { children: ReactNode }) {
+import { Providers } from "./providers";
+import { StoreFrame } from "./store-frame";
+
+export const metadata: Metadata = {
+  title: { default: "Seller portal", template: "%s · Seller portal" },
+  description: "Manage your products, orders, customers and storefront.",
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#F7F7F2",
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default function SellerLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body>
-        <aside>
-          <strong>Seller</strong>
-          <nav>
-            <Link href="/products">Products</Link>
-            <Link href="/orders">Orders</Link>
-            <Link href="/customers">Customers</Link>
-            <Link href="/settings">Settings</Link>
-          </nav>
-        </aside>
-        <main>{children}</main>
+    <html
+      lang="en"
+      className={`${GeistSans.variable} ${GeistMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="min-h-dvh antialiased">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-ink focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-canvas"
+        >
+          Skip to content
+        </a>
+        <Providers>
+          <StoreFrame>{children}</StoreFrame>
+        </Providers>
       </body>
     </html>
   );

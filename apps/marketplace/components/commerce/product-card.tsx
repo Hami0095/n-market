@@ -1,0 +1,137 @@
+"use client";
+
+import type { ProductCard as ProductCardData } from "@marketplace/types";
+import { Badge, cn } from "@marketplace/ui";
+import Image from "next/image";
+import Link from "next/link";
+import { discountPercent, formatMoney } from "../../lib/format";
+import { WishlistButton } from "./wishlist-button";
+
+const BADGE_LABEL: Record<NonNullable<ProductCardData["badge"]>, string> = {
+  NEW: "New",
+  TRENDING: "Trending",
+  LOW_STOCK: "Few left",
+};
+
+/**
+ * Product card.
+ *
+ * The whole card is one link. The image scales inside a clipped frame on
+ * hover, which is a transform rather than a size change, so the grid never
+ * reflows. On touch devices the wishlist control stays visible, since there is
+ * no hover to reveal it.
+ */
+export function ProductCard({
+  product,
+  priority = false,
+  showStore = true,
+  className,
+}: {
+  product: ProductCardData;
+  /** Set on the first row so the largest images are not lazy-loaded. */
+  priority?: boolean;
+  showStore?: boolean;
+  className?: string;
+}) {
+  const discount = discountPercent(product.price, product.compareAtPrice);
+
+  return (
+    <article className={cn("group relative", className)}>
+      <Link
+        href={`/product/${product.slug}`}
+        className="block focus-visible:outline-none"
+      >
+        <div className="relative aspect-[4/5] overflow-hidden rounded-lg bg-neutral-100">
+          {product.imageUrl ? (
+            <Image
+              src={product.imageUrl}
+              alt={product.imageAlt}
+              fill
+              priority={priority}
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              className={cn(
+                "object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                "motion-safe:group-hover:scale-105",
+                !product.available && "opacity-60",
+              )}
+            />
+          ) : (
+            <div className="grid h-full place-items-center text-xs text-neutral-400">
+              No image
+            </div>
+          )}
+
+          <div className="pointer-events-none absolute inset-x-2.5 top-2.5 flex items-start justify-between gap-2">
+            <div className="flex flex-col items-start gap-1.5">
+              {discount ? (
+                <Badge variant="lime" size="sm">
+                  {discount}% off
+                </Badge>
+              ) : null}
+              {product.badge ? (
+                <Badge
+                  variant={product.badge === "LOW_STOCK" ? "warning" : "ink"}
+                  size="sm"
+                >
+                  {BADGE_LABEL[product.badge]}
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+
+          {!product.available ? (
+            <div className="absolute inset-x-0 bottom-0 bg-ink/80 py-2 text-center text-xs font-medium text-canvas backdrop-blur-sm">
+              Out of stock
+            </div>
+          ) : null}
+        </div>
+
+        <div className="mt-3 flex flex-col gap-1">
+          {showStore ? (
+            <span className="text-overline font-medium uppercase tracking-[0.14em] text-neutral-400">
+              {product.store.name}
+            </span>
+          ) : null}
+          <h3 className="line-clamp-2 text-sm font-medium leading-snug text-ink">
+            {product.name}
+          </h3>
+          <div className="flex items-baseline gap-2">
+            <span className="text-sm font-medium tabular-nums">
+              {formatMoney(product.price)}
+            </span>
+            {product.compareAtPrice ? (
+              <span className="text-xs text-neutral-400 line-through tabular-nums">
+                {formatMoney(product.compareAtPrice)}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      </Link>
+
+      {/* Sits above the card link so it can be pressed without navigating. */}
+      <WishlistButton
+        productId={product.id}
+        productName={product.name}
+        className={cn(
+          "absolute right-2.5 top-2.5 z-10",
+          "opacity-100 transition-opacity duration-200",
+          "lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100",
+        )}
+      />
+    </article>
+  );
+}
+
+/** Matching skeleton. Same dimensions as the card, so nothing shifts. */
+export function ProductCardSkeleton() {
+  return (
+    <div aria-hidden="true">
+      <div className="aspect-[4/5] animate-pulse rounded-lg bg-neutral-200/70" />
+      <div className="mt-3 space-y-2">
+        <div className="h-2.5 w-20 animate-pulse rounded bg-neutral-200/70" />
+        <div className="h-3.5 w-full animate-pulse rounded bg-neutral-200/70" />
+        <div className="h-3.5 w-24 animate-pulse rounded bg-neutral-200/70" />
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,135 @@
+# Frontend endpoint contract
+
+This is the authoritative list of HTTP endpoints the three Next.js applications
+call, and which of them the API actually serves today. Source files in
+`apps/*/lib/api/` reference this document.
+
+All paths are relative to `NEXT_PUBLIC_API_URL` (default
+`http://localhost:3001/v1`). No component holds a URL; every call goes through
+a domain module in `lib/api/`.
+
+## Conventions
+
+- Money is `{ amount: string; currency: "PKR" }`. Amounts are whole rupees held
+  as strings, never floats.
+- Timestamps are ISO-8601 **UTC**. The frontend converts to `Asia/Karachi` for
+  display only.
+- Lists that can grow are `Paginated<T>`: `{ items, total, page, pageSize }`.
+- Errors return a JSON body with a `message`; the client surfaces it verbatim.
+- `401` clears the session and redirects to login. `404` and `501` are treated
+  as "endpoint not implemented" by the development fallback (below).
+
+## Development fallback
+
+`withMockFallback` in each app's `lib/api/client.ts` substitutes sample data
+**only** when `NEXT_PUBLIC_ENABLE_MOCKS=true` _and_ the call fails with 404/501
+or a network error. A 400, 401, 403 or 500 is always rethrown. With the flag
+off, a missing endpoint shows an error or an empty state — never plausible
+fake data. Three calls deliberately have **no** fallback: authentication,
+starting an Instagram OAuth flow, and starting a payment.
+
+## Implemented today
+
+| Method                | Path                                        | Notes                                 |
+| --------------------- | ------------------------------------------- | ------------------------------------- |
+| POST                  | `/auth/register`                            |                                       |
+| POST                  | `/auth/login`                               | Sets the `access_token` cookie.       |
+| POST                  | `/auth/refresh`                             |                                       |
+| POST                  | `/auth/logout`                              |                                       |
+| POST                  | `/auth/verify-email`                        |                                       |
+| POST                  | `/auth/verify-phone`                        |                                       |
+| POST                  | `/auth/resend-verification`                 |                                       |
+| POST                  | `/auth/forgot-password`                     |                                       |
+| POST                  | `/auth/reset-password`                      |                                       |
+| GET                   | `/auth/me`                                  | Used by the seller portal middleware. |
+| POST                  | `/seller/onboarding`                        |                                       |
+| GET                   | `/seller/me`                                |                                       |
+| PATCH                 | `/seller/store`                             | Store identity.                       |
+| POST                  | `/seller/store/logo`                        | Multipart.                            |
+| GET                   | `/stores/:slug`                             | Public storefront by handle.          |
+| GET                   | `/users/me`                                 |                                       |
+| GET POST PATCH DELETE | `/users/me/contacts`, `/users/me/addresses` |                                       |
+| GET                   | `/health`                                   |                                       |
+
+## Expected, not yet built
+
+### Catalogue
+
+| Method | Path                         | Returns                                                                                                        |
+| ------ | ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| GET    | `/products`                  | `Paginated<ProductCard>`; query: `q`, `category`, `store`, `minPrice`, `maxPrice`, `sort`, `page`, `pageSize`. |
+| GET    | `/products/trending`         | `ProductCard[]`; query: `limit`.                                                                               |
+| GET    | `/products/:slug`            | `ProductDetail`.                                                                                               |
+| GET    | `/products/:slug/related`    | `ProductCard[]`.                                                                                               |
+| GET    | `/categories`                | `Category[]`.                                                                                                  |
+| GET    | `/stores`                    | `Paginated<StoreCard>`.                                                                                        |
+| GET    | `/stores/:username/products` | `Paginated<ProductCard>`.                                                                                      |
+
+Prices and stock in these responses are authoritative. The client never
+recomputes them.
+
+### Checkout and orders
+
+| Method | Path                 | Returns                                                                                                   |
+| ------ | -------------------- | --------------------------------------------------------------------------------------------------------- |
+| POST   | `/checkout/quote`    | `OrderTotals`. Server re-prices every line from the cart; the amounts the client holds are display-only.  |
+| POST   | `/orders`            | `OrderDetail`. One seller per order in the MVP. Creates immutable item snapshots.                         |
+| GET    | `/orders`            | `Paginated<OrderSummary>` for the signed-in customer.                                                     |
+| GET    | `/orders/:reference` | `OrderDetail` with timeline.                                                                              |
+| POST   | `/payments/session`  | `{ redirectUrl }` or a provider handle.                                                                   |
+| GET    | `/payments/:id`      | Verified payment outcome. **A redirect back to the app is not proof of payment** — only this response is. |
+
+No payment provider is integrated, so the online method is rendered disabled
+with that reason. Cash on delivery is the only enabled method.
+
+### Seller portal
+
+| Method           | Path                               | Returns                                                                                                                        |
+| ---------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| GET POST         | `/seller/products`                 | List and create.                                                                                                               |
+| GET PATCH DELETE | `/seller/products/:id`             |                                                                                                                                |
+| PATCH            | `/seller/store/appearance`         | `StoreAppearance`.                                                                                                             |
+| PATCH            | `/seller/store/business`           | Contact, delivery and policies.                                                                                                |
+| POST             | `/seller/store/publish`            | `{ published: boolean }`.                                                                                                      |
+| POST             | `/seller/store/:kind`              | Multipart upload for `logo` / `cover`. No image storage is connected yet.                                                      |
+| GET              | `/seller/orders`                   | `Paginated<OrderSummary>`.                                                                                                     |
+| GET              | `/seller/orders/:reference`        | `OrderDetail`.                                                                                                                 |
+| PATCH            | `/seller/orders/:reference/status` | Status transition; `DISPATCHED` carries courier and tracking. The server, not the client, decides which transitions are legal. |
+| GET              | `/seller/customers`                | `Paginated<SellerCustomer>`.                                                                                                   |
+| GET              | `/seller/customers/:id`            | `SellerCustomerDetail`.                                                                                                        |
+
+Customer scoping is a **server** responsibility. The frontend cannot filter
+another seller's customers out, and must never be relied on to.
+
+### Instagram
+
+| Method | Path                    | Returns                                                                                                                                        |
+| ------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/instagram/connection` | `InstagramConnection`.                                                                                                                         |
+| POST   | `/instagram/connect`    | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser.                                                     |
+| GET    | `/instagram/posts`      | `InstagramPost[]`. Captions only: a post carries no reliable price, stock or variants, and those fields are deliberately absent from the type. |
+| POST   | `/instagram/import`     | Creates drafts the seller must confirm before publishing.                                                                                      |
+
+Access tokens stay on the server. The frontend never receives, stores or logs
+one.
+
+### Administration
+
+None of these exist. Every one must be restricted to the ADMIN role
+server-side; running the admin app on a separate port is not access control.
+
+| Method   | Path                              | Returns                                                                   |
+| -------- | --------------------------------- | ------------------------------------------------------------------------- |
+| GET      | `/admin/sellers`                  | `AdminSeller[]`; query: `q`, `verification`.                              |
+| PATCH    | `/admin/sellers/:id/verification` | Suspension must also unpublish the storefront.                            |
+| GET      | `/admin/moderation`               | `ModerationItem[]`; query: `kind`.                                        |
+| PATCH    | `/admin/moderation/:id`           | `{ decision, reason }`.                                                   |
+| GET POST | `/admin/categories`               |                                                                           |
+| DELETE   | `/admin/categories/:id`           |                                                                           |
+| GET      | `/admin/orders`                   | Read-only platform view.                                                  |
+| GET      | `/admin/disputes`                 |                                                                           |
+| POST     | `/admin/disputes/:id/resolve`     | `{ outcome, note }`. A refund is only real once the provider confirms it. |
+
+Platform configuration (commission, fees, provider keys) has no endpoint yet,
+so the configuration page is read-only and states what is unset rather than
+showing an invented rate.

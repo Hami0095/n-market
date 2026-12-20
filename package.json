@@ -12,11 +12,13 @@
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
+    "test:e2e": "turbo test:e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:generate": "pnpm --filter @marketplace/api prisma:generate",
     "db:validate": "pnpm --filter @marketplace/api prisma:validate",
     "db:migrate": "pnpm --filter @marketplace/api prisma:migrate",
+    "db:deploy": "pnpm --filter @marketplace/api prisma:deploy",
     "db:seed": "pnpm --filter @marketplace/api prisma:seed",
     "docker:up": "docker compose -f infrastructure/docker/docker-compose.yml up -d",
     "docker:down": "docker compose -f infrastructure/docker/docker-compose.yml down"

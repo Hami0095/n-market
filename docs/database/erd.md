@@ -1,6 +1,6 @@
 # Initial ERD
 
-Identity entities are `User`, `UserContact`, `UserAddress` and `Session`. Sellers own `SellerProfile` and one or more `Store` records. Stores own products and Instagram accounts.
+Identity entities are `User`, `UserContact`, `UserAddress` and `Session`. Each user can have one `SellerProfile`, which owns one or more `Store` records. Store slugs are unique; store records hold public branding and optional contact details. Stores own products and Instagram accounts.
 
 Catalogue entities are `Category`, `Product`, `ProductVariant` and `ProductImage`. Inventory uses `Inventory`, `InventoryReservation` and `InventoryMovement`. Carts contain variant cart items and wishlists contain products.
 
