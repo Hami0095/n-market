@@ -1,0 +1,8 @@
+# Placeholder ownership - replace team names or groups before inviting contributors
+* @team-platform
+/apps/marketplace/ @team-frontend
+/apps/seller-portal/ @team-frontend
+/apps/admin-portal/ @team-frontend
+/apps/api/ @team-backend
+/packages/ @team-platform
+/docs/ @team-platform

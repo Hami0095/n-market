@@ -1,0 +1,9 @@
+{
+  "name": "@marketplace/config",
+  "private": true,
+  "version": "0.0.0",
+  "exports": {
+    "./typescript": "./typescript.json",
+    "./eslint": "./eslint.cjs"
+  }
+}

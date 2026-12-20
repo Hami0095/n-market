@@ -1,0 +1,7 @@
+name: Technical task
+description: Track architecture or developer-work task
+labels: ["technical"]
+body:
+  - type: textarea
+    attributes: { label: Task details }
+    validations: { required: true }
