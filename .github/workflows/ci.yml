@@ -26,6 +26,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # Generate the Prisma client before anything that type-checks, tests or
+      # builds the API. Without it `@prisma/client` exports no models or enums,
+      # so typecheck fails on every `Role`, `ContactType` and `Prisma.Decimal`.
+      - run: pnpm db:generate
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
