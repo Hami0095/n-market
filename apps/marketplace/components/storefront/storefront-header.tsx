@@ -1,12 +1,12 @@
 "use client";
 
-import type { PublicStore } from "@marketplace/types";
 import { Button, InstagramGlyph, cn, toast } from "@marketplace/ui";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, Heart, MapPin } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { pluralize } from "../../lib/format";
+import type { StorefrontDetails } from "../../lib/api/stores";
 import { useWishlist } from "../../lib/state/wishlist";
 import { StoreHeading } from "./storefront-shell";
 
@@ -16,7 +16,7 @@ import { StoreHeading } from "./storefront-shell";
  * The cover crossfades when it changes, which matters in the seller's live
  * preview — swapping a cover image should feel like a dissolve, not a flash.
  */
-export function StorefrontHeader({ store }: { store: PublicStore }) {
+export function StorefrontHeader({ store }: { store: StorefrontDetails }) {
   const { hasStore, toggleStore, ready } = useWishlist();
   const [copied, setCopied] = useState(false);
   const saved = ready && hasStore(store.username);

@@ -89,6 +89,7 @@ export {
   DialogPresence,
 } from "./dialog";
 export type { DialogContentProps } from "./dialog";
+export { ConfirmDialog } from "./confirm-dialog";
 export {
   Drawer,
   DrawerTrigger,
