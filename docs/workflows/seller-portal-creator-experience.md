@@ -7,8 +7,8 @@ Use the Zalando creator profile at
 inspiration for a more identity-led, visual seller experience. The reference was
 reviewed for patterns, not copied.
 
-The content half of this handoff is now **implemented**: see "What exists now"
-below. The profile-identity and follow patterns are not.
+The content and follow halves of this handoff are now **implemented**: see
+"What exists now" below.
 
 ## Observed reference patterns
 
@@ -95,11 +95,27 @@ Zalando's "shop the look", built from the seller's real catalogue.
 re-upload their work. They connect the account, their posts come across, and
 they choose what goes on the profile and what each post sells.
 
+**Storefront — follow.** A Follow button sits with the store's identity, beside
+its handle and product count, with the follower count next to it. It renders on
+both storefront paths — the plain catalogue and the themed one. A signed-out
+visitor sees the public count and a button that sends them to sign in.
+
+**Customer — `/account/following`.** The stores they follow, newest first, each
+with how many of that seller's posts are on their storefront right now. The page
+says plainly that this is account-level and separate from the stores saved on
+the device.
+
+**Portal — the audience count.** The seller's follower count sits with their
+store identity on the overview, next to the publication badge and the storefront
+link. A count, and nothing else.
+
 ### How the guardrails above are met
 
-- No follower counts, post counts or engagement metrics are shown anywhere.
-  Nothing Instagram reports about an audience is even requested: the only scope
-  asked for is `instagram_business_basic`.
+- No engagement metrics are shown anywhere, and nothing Instagram reports about
+  an audience is even requested: the only scope asked for is
+  `instagram_business_basic`. The follower count is not an Instagram figure —
+  it is `count(*)` over this platform's own follow rows, computed on every read.
+  A store with no followers reports zero rather than hiding the number.
 - The connection badge reports whatever the server says, including "not
   configured on this server". There is no mock that claims a connection.
 - A sync never publishes. Everything arrives as `PENDING`, and the seller
@@ -110,13 +126,24 @@ they choose what goes on the profile and what each post sells.
 - The portal's operational sections are unchanged. Content is a sixth
   navigation entry, not a replacement for the overview.
 
+### Decided against
+
+- **Video and reels.** There is no `VIDEO` content kind at all — it was removed
+  rather than left unimplemented. `thumbnail_url` is not requested either: a
+  still frame pulled from a video is not the seller's photography. A video post
+  is reported in a sync's `skipped` list with that reason, so the seller knows
+  it was seen and left out. A carousel mixing photos and video comes in on its
+  photos.
+- **A follower list, or any growth series, in the portal.** A seller cannot act
+  on either, and the overview is deliberately not an analytics dashboard.
+
 ### Still not built
 
-- A public creator profile distinct from the storefront, and a follow action.
-  There is no follow relationship in the schema, so there is nothing honest to
-  render.
-- Video posts. The schema holds a `VIDEO` kind, but only image media is
-  mirrored today; a video post syncs on its thumbnail or is skipped with a
-  reason.
+- A public creator profile distinct from the storefront. Following works; a
+  separate `/creator/<id>` surface does not exist, and the storefront is
+  currently where a seller's identity and content live.
+- A feed across the stores a customer follows. `/account/following` lists the
+  stores and how much content each has, but there is no combined timeline.
+- Notifying a follower when a seller posts. Nothing in the UI promises it.
 - Publishing _to_ Instagram. That needs content-publishing permissions and a
   Meta app review, and nothing in the portal implies it is available.

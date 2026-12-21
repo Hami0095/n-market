@@ -148,7 +148,7 @@ Implemented, over the Instagram API with Instagram Login.
 | POST   | `/instagram/connect`    | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser. Not delegable: only the seller may grant access.    |
 | GET    | `/instagram/callback`   | Meta's redirect target. Unauthenticated by necessity; the server-minted `state` proves which store the redirect belongs to. Redirects back.    |
 | DELETE | `/instagram/connection` | `{ success: true }`. Curated content stays — disconnecting must not silently empty a live profile.                                             |
-| POST   | `/instagram/sync`       | `InstagramSyncResult`. Pulls recent posts into the content library as **pending**; a sync never publishes anything to a storefront.            |
+| POST   | `/instagram/sync`       | `InstagramSyncResult`. Pulls recent photo posts into the content library as **pending**; a sync never publishes anything to a storefront.      |
 | GET    | `/instagram/posts`      | `InstagramPost[]`. Captions and pictures only: a post carries no reliable price, stock or variants, and those fields are absent from the type. |
 | POST   | `/instagram/import`     | Creates drafts from Instagram media ids. The seller supplies price and stock before anything can be published.                                 |
 
@@ -161,6 +161,31 @@ Media is **mirrored**, not linked. Instagram's CDN URLs are signed and carry an
 expiry, so a stored `scontent…cdninstagram.com` link is a picture that breaks
 within days. Every synced image is copied into our own storage and the stored
 `url` is always ours.
+
+**Photos only.** Videos and reels are not brought in, and `thumbnail_url` is
+not even requested — a video's still frame is not the seller's photography. A
+video post comes back in `skipped` with that reason rather than disappearing, so
+"checked N posts" stays truthful. A carousel that mixes photos and video is
+brought in on its photos.
+
+### Followers
+
+| Method | Path                          | Returns                                                                                                  |
+| ------ | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| GET    | `/stores/:username/followers` | `{ followerCount }`. **Public** — a storefront renders for signed-out visitors, who should still see it. |
+| GET    | `/stores/:username/follow`    | `StoreFollowState` — whether _this_ customer follows the store, plus the count. Requires a session.      |
+| POST   | `/stores/:username/follow`    | `StoreFollowState`. Idempotent: a second tap changes nothing rather than erroring.                       |
+| DELETE | `/stores/:username/follow`    | `StoreFollowState`. Also idempotent.                                                                     |
+| GET    | `/account/following`          | `FollowedStore[]`, most recently followed first, with each store's visible-post count.                   |
+| GET    | `/seller/audience`            | `StoreAudience` — the seller's own follower count, and nothing else about who follows them.              |
+
+The count is `count(*)` over the follow rows on every read. There is no stored
+total to drift, and no path that reports a figure nobody produced. An inactive
+store cannot be followed.
+
+Following is **not** the wishlist's saved stores: that lives in the browser and
+is private to the device. Following is account-level and counts toward what the
+seller sees.
 
 ### Store content
 

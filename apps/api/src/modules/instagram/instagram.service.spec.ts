@@ -34,6 +34,17 @@ function media(overrides: Partial<InstagramRemoteMedia> = {}) {
   };
 }
 
+function connectedAccount() {
+  return {
+    id: "account-1",
+    accessTokenEncrypted: new SecretCipherService().encrypt("token"),
+    state: "CONNECTED",
+    expiresAt: null,
+    stateMessage: null,
+    createdAt: new Date(),
+  };
+}
+
 function fakeProvider(overrides: Partial<InstagramProvider> = {}) {
   return {
     configured: true,
@@ -46,7 +57,7 @@ function fakeProvider(overrides: Partial<InstagramProvider> = {}) {
       username: "sanathreadworks",
       mediaCount: 1,
     }),
-    fetchMedia: jest.fn().mockResolvedValue([media()]),
+    fetchMedia: jest.fn().mockResolvedValue({ media: [media()], skipped: [] }),
     downloadMedia: jest.fn().mockResolvedValue({
       bytes: new Uint8Array([1, 2, 3]),
       contentType: "image/jpeg",
@@ -218,6 +229,39 @@ describe("InstagramService", () => {
     const written = create.mock.calls[0][0].data.images.create;
     expect(written[0].url).toBe("https://api.local/uploads/a.jpg");
     expect(written[0].url).not.toContain("cdninstagram.com");
+  });
+
+  it("reports a post the provider refused, such as a video, rather than dropping it", async () => {
+    const service = build(
+      {
+        instagramAccount: {
+          findFirst: jest.fn().mockResolvedValue(connectedAccount()),
+          update: jest.fn(),
+        },
+        storeContentPost: {
+          findMany: jest.fn().mockResolvedValue([]),
+          create: jest.fn().mockResolvedValue({ id: "post-1" }),
+        },
+      },
+      fakeProvider({
+        fetchMedia: jest.fn().mockResolvedValue({
+          media: [],
+          skipped: [
+            {
+              externalId: "media-reel",
+              reason: "Videos and reels aren't brought in — photo posts only.",
+            },
+          ],
+        }),
+      }),
+    );
+
+    const result = await service.sync("store-1");
+
+    expect(result.created).toBe(0);
+    // Counted as seen, so "checked N posts" is not quietly short.
+    expect(result.fetched).toBe(1);
+    expect(result.skipped[0]?.externalId).toBe("media-reel");
   });
 
   it("marks the connection expired when Meta rejects the token, instead of retrying", async () => {

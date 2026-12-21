@@ -8,6 +8,7 @@ import { useState } from "react";
 import { pluralize } from "../../lib/format";
 import type { StorefrontDetails } from "../../lib/api/stores";
 import { useWishlist } from "../../lib/state/wishlist";
+import { FollowButton } from "./follow-button";
 import { StoreHeading } from "./storefront-shell";
 
 /**
@@ -16,7 +17,14 @@ import { StoreHeading } from "./storefront-shell";
  * The cover crossfades when it changes, which matters in the seller's live
  * preview — swapping a cover image should feel like a dissolve, not a flash.
  */
-export function StorefrontHeader({ store }: { store: StorefrontDetails }) {
+export function StorefrontHeader({
+  store,
+  followerCount,
+}: {
+  store: StorefrontDetails;
+  /** Read server-side, so the count is right on first paint. */
+  followerCount: number;
+}) {
   const { hasStore, toggleStore, ready } = useWishlist();
   const [copied, setCopied] = useState(false);
   const saved = ready && hasStore(store.username);
@@ -117,6 +125,13 @@ export function StorefrontHeader({ store }: { store: StorefrontDetails }) {
                   {pluralize(store.productCount, "product")}
                 </span>
               </p>
+
+              <FollowButton
+                username={store.username}
+                storeName={store.name}
+                initialFollowerCount={followerCount}
+                className="mt-3"
+              />
             </div>
           </div>
 

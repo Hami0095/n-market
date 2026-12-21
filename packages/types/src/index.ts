@@ -88,6 +88,45 @@ export type AuthResult = {
   }>;
 };
 
+/* ------------------------------------------------------------------ */
+/* Followers                                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Whether the signed-in customer follows a store, and how many people do.
+ *
+ * `followerCount` is counted from the follow rows on every read. There is no
+ * stored total to drift out of step, and nothing anywhere fabricates one — a
+ * store with no followers reports zero rather than hiding the number.
+ */
+export type StoreFollowState = {
+  following: boolean;
+  followerCount: number;
+};
+
+/** One store in the customer's "following" list, newest first. */
+export type FollowedStore = {
+  id: string;
+  name: string;
+  username: string;
+  logoUrl: string | null;
+  bio: string | null;
+  followedAt: string;
+  /** How many posts of theirs are on their storefront right now. */
+  visibleContentCount: number;
+};
+
+/**
+ * What a seller sees about their own following.
+ *
+ * A count and nothing else. There is deliberately no growth chart, no
+ * demographic breakdown and no per-follower list: the portal is a working
+ * tool, and a seller cannot act on any of those.
+ */
+export type StoreAudience = {
+  followerCount: number;
+};
+
 /* Commerce contracts for catalogue, storefronts, orders, Instagram and admin. */
 export * from "./commerce";
 

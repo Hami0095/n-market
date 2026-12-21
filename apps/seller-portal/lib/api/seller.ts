@@ -3,6 +3,7 @@ import type {
   PublicStore,
   SellerStore,
   StoreAppearance,
+  StoreAudience,
   StoreThemePreset,
 } from "@marketplace/types";
 import { api, withMockFallback } from "./client";
@@ -202,4 +203,21 @@ export async function uploadStoreImage(
     body,
   });
   return toStoreView(result.store);
+}
+
+/**
+ * How many people follow this store.
+ *
+ * A count and nothing else — there is no follower list and no growth series,
+ * because the portal is a working tool and a seller cannot act on either.
+ *
+ * Falls back to zero rather than to an invented figure, so an unavailable
+ * endpoint reads as "no followers yet", never as a number nobody produced.
+ */
+export function getAudience(): Promise<StoreAudience> {
+  return withMockFallback(
+    "GET /seller/audience",
+    () => api.request<StoreAudience>("/seller/audience"),
+    () => ({ followerCount: 0 }),
+  );
 }

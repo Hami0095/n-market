@@ -33,3 +33,21 @@ lets a re-sync refresh one without overwriting the other.
 
 `StoreContentImage.url` is always a URL in our own storage. An Instagram CDN
 URL is never persisted, because those are signed and expire.
+
+## Followers
+
+```
+User *─* Store via StoreFollower   (unique on [storeId, userId])
+```
+
+One row per customer per store. The follower count a storefront shows is
+`count(*)` over these rows, computed on every read: there is no cached total to
+drift out of step with reality, and no column anywhere holding a number nobody
+produced.
+
+The unique pair is what makes following idempotent — a double tap cannot
+produce two rows, so the button never has to explain a conflict.
+
+This is not the wishlist's "saved stores". Those live in the browser, are
+private to one device, and have no row here at all. Following is account-level
+and is what the seller's audience count is made of.

@@ -63,7 +63,12 @@ takes effect immediately with no re-login. `RolesGuard` enforces `@Roles(...)`.
 `storefront` (theme and homepage configuration), `catalog` (products, variants,
 per-variant price and stock), `categories`, `stores` (public reads),
 `instagram` (connection, OAuth and post sync), `content` (the content library
-behind a seller's public profile).
+behind a seller's public profile), `follows` (customers following a store).
+
+**Audience** — `follows`. The follower count is counted from the follow rows on
+every read, never cached. A seller sees a count and nothing else: no follower
+list, no growth series, because the portal is a working tool and a seller
+cannot act on either.
 
 **Assisted setup** — `assistance` (requests from sellers) and `delegation`
 (temporary, seller-approved admin access). `delegation/store-access.service.ts`
@@ -147,6 +152,11 @@ their shop.
   false "connected" badge would curate a storefront nothing updates.
 - Importing Instagram posts never publishes anything. Synced posts land as
   `PENDING`; what a customer sees changes only when the seller says so.
+- Photos only. There is no `VIDEO` content kind; video posts are skipped with a
+  reason rather than mirrored as a still frame and presented as the seller's
+  photography.
+- Follower counts are counted, never cached and never invented. A store with no
+  followers reports zero.
 
 ## Frontend conventions
 
@@ -225,3 +235,8 @@ always ours.
 **Content is not catalogue.** A post holds pictures and words. It has no price
 and no stock, and the code must not invent them: a draft made from a post comes
 out unpublished, without a variant, for the seller to finish.
+
+**Following is not saving.** The wishlist's "saved stores" live in the browser
+and are private to the device. Following is a `StoreFollower` row, account-level,
+and is what the seller's audience count is made of. Both exist on the storefront
+header, side by side, and they are labelled so a customer can tell them apart.

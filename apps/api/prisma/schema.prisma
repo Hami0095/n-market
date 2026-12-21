@@ -80,6 +80,7 @@ model User {
   delegatedAccess    DelegatedAccessGrant[]    @relation("DelegatedAdmin")
   createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
+  follows            StoreFollower[]
 
   @@map("users")
 }
@@ -195,6 +196,7 @@ model Store {
   assistanceRequests SellerAssistanceRequest[]
   createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
+  followers          StoreFollower[]
 
   @@index([sellerId])
   @@map("stores")
@@ -809,10 +811,14 @@ enum StoreContentSource {
   UPLOAD
 }
 
+/// A content post is pictures, or it is not brought in at all.
+///
+/// There is deliberately no VIDEO member. Video was removed rather than left
+/// unimplemented: a kind the sync cannot mirror is a kind every reader has to
+/// handle and no writer can ever produce.
 enum StoreContentKind {
   IMAGE
   CAROUSEL
-  VIDEO
 }
 
 /// Visibility of one content post on the storefront.
@@ -903,4 +909,31 @@ model StoreContentProductTag {
   @@unique([postId, productId])
   @@index([productId])
   @@map("store_content_product_tags")
+}
+
+/// ---------------------------------------------------------------------------
+/// Followers
+/// ---------------------------------------------------------------------------
+
+/// One customer following one store.
+///
+/// A real relationship, not a metric. The follower count a storefront shows is
+/// `count(*)` over these rows — there is no cached total to drift, and nothing
+/// anywhere fabricates a number.
+///
+/// This is distinct from the wishlist's "saved stores", which lives in the
+/// browser and is private to the device. Following is account-level, visible
+/// to the seller as a count, and survives a new phone.
+model StoreFollower {
+  id      String @id @default(uuid()) @db.Uuid
+  storeId String @db.Uuid
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  userId  String @db.Uuid
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([storeId, userId])
+  @@index([userId, createdAt])
+  @@map("store_followers")
 }

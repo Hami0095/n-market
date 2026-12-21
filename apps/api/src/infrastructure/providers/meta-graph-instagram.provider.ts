@@ -130,43 +130,76 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
         permalink?: string;
         timestamp?: string;
         children?: {
-          data?: Array<{ media_url?: string; thumbnail_url?: string }>;
+          data?: Array<{
+            media_type?: string;
+            media_url?: string;
+            thumbnail_url?: string;
+          }>;
         };
       }>;
     }>(`${GRAPH_URL}/me/media`, {
+      // `thumbnail_url` is deliberately not requested. It only ever describes
+      // a video, and a video's still frame is not something to put on a
+      // storefront as the seller's own photograph.
       fields:
-        "id,media_type,media_url,thumbnail_url,caption,permalink,timestamp," +
-        "children{id,media_type,media_url,thumbnail_url}",
+        "id,media_type,media_url,caption,permalink,timestamp," +
+        "children{id,media_type,media_url}",
       limit: String(Math.min(Math.max(limit, 1), 100)),
       access_token: accessToken,
     });
 
     const media: InstagramRemoteMedia[] = [];
+    const skipped: Array<{ externalId: string; reason: string }> = [];
+
     for (const item of page.data ?? []) {
       // A post without a permalink or timestamp is not something we can show
       // honestly, so it is left out rather than guessed at.
-      if (!item.permalink || !item.timestamp) continue;
+      if (!item.permalink || !item.timestamp) {
+        skipped.push({
+          externalId: item.id,
+          reason: "Instagram did not return a link or a date for that post.",
+        });
+        continue;
+      }
+
+      // Video and reels are not brought in. Taking the thumbnail would put a
+      // still frame on a storefront and call it the seller's photography.
+      if (isVideo(item.media_type)) {
+        skipped.push({
+          externalId: item.id,
+          reason: "Videos and reels aren't brought in — photo posts only.",
+        });
+        continue;
+      }
 
       const urls =
         item.media_type === "CAROUSEL_ALBUM"
           ? (item.children?.data ?? [])
-              .map((child) => child.media_url ?? child.thumbnail_url)
+              // A carousel can mix photos and video. Only the photos come in,
+              // and a carousel of nothing but video is skipped below.
+              .filter((child) => !isVideo(child.media_type))
+              .map((child) => child.media_url)
               .filter((url): url is string => Boolean(url))
-          : [item.media_url ?? item.thumbnail_url].filter(
-              (url): url is string => Boolean(url),
-            );
-      if (urls.length === 0) continue;
+          : [item.media_url].filter((url): url is string => Boolean(url));
+
+      if (urls.length === 0) {
+        skipped.push({
+          externalId: item.id,
+          reason: "That post has no photo this platform can bring in.",
+        });
+        continue;
+      }
 
       media.push({
         id: item.id,
-        kind: kindFrom(item.media_type),
+        kind: item.media_type === "CAROUSEL_ALBUM" ? "CAROUSEL" : "IMAGE",
         caption: item.caption?.trim() || null,
         permalink: item.permalink,
         postedAt: new Date(item.timestamp),
         mediaUrls: urls,
       });
     }
-    return media;
+    return { media, skipped };
   }
 
   async downloadMedia(url: string) {
@@ -269,10 +302,9 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
   }
 }
 
-function kindFrom(mediaType: string | undefined): InstagramRemoteMedia["kind"] {
-  if (mediaType === "CAROUSEL_ALBUM") return "CAROUSEL";
-  if (mediaType === "VIDEO") return "VIDEO";
-  return "IMAGE";
+/** Covers both names Meta has used for moving pictures. */
+function isVideo(mediaType: string | undefined) {
+  return mediaType === "VIDEO" || mediaType === "REELS";
 }
 
 function expiryFrom(expiresInSeconds: number | undefined) {

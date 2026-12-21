@@ -3,7 +3,7 @@ export const INSTAGRAM_PROVIDER = "INSTAGRAM_PROVIDER";
 /** A media item as Instagram reports it, before we mirror anything. */
 export type InstagramRemoteMedia = {
   id: string;
-  kind: "IMAGE" | "CAROUSEL" | "VIDEO";
+  kind: "IMAGE" | "CAROUSEL";
   caption: string | null;
   permalink: string;
   postedAt: Date;
@@ -52,11 +52,21 @@ export interface InstagramProvider {
 
   fetchProfile(accessToken: string): Promise<InstagramProfile>;
 
-  /** Most recent posts first. `limit` is a ceiling, not a guarantee. */
+  /**
+   * Most recent posts first. `limit` is a ceiling, not a guarantee.
+   *
+   * Returns what it left behind as well as what it found. A post this platform
+   * does not handle — a video or a reel — is reported with a reason rather
+   * than disappearing, because a sync that silently drops media is one a
+   * seller cannot trust.
+   */
   fetchMedia(
     accessToken: string,
     limit: number,
-  ): Promise<InstagramRemoteMedia[]>;
+  ): Promise<{
+    media: InstagramRemoteMedia[];
+    skipped: Array<{ externalId: string; reason: string }>;
+  }>;
 
   /**
    * Downloads one media file.

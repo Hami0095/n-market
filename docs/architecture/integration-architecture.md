@@ -31,6 +31,11 @@ Three rules govern the integration.
   server.
 - **A sync never publishes.** Posts arrive as `PENDING`. What a customer sees
   changes only when the seller says so.
+- **Photos only.** There is no `VIDEO` content kind. Video and reels are
+  skipped with a reason the seller can see, and `thumbnail_url` is not
+  requested at all — a still frame pulled from a video is not the seller's
+  photography, and a kind the sync cannot mirror is one every reader must
+  handle and no writer can produce.
 
 OAuth `state` is a single-use row in `instagram_oauth_states`, not a cookie, so
 the callback can prove the redirect belongs to a flow this server started, for

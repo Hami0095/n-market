@@ -13,7 +13,14 @@ import type { Money } from "./index";
  */
 export type StoreContentSource = "INSTAGRAM" | "UPLOAD";
 
-export type StoreContentKind = "IMAGE" | "CAROUSEL" | "VIDEO";
+/**
+ * A content post is pictures, or it is not brought in at all.
+ *
+ * There is deliberately no "VIDEO". A kind the sync cannot mirror is one every
+ * reader has to handle and no writer can ever produce; video posts are skipped
+ * at sync time with a reason the seller can see.
+ */
+export type StoreContentKind = "IMAGE" | "CAROUSEL";
 
 /**
  * Visibility of one post on the storefront.

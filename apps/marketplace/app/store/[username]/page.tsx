@@ -15,11 +15,12 @@ import {
   type StorefrontProduct,
 } from "@marketplace/ui";
 import { StorefrontCatalogue } from "../../../components/storefront/storefront-catalogue";
+import { FollowButton } from "../../../components/storefront/follow-button";
 import { StorefrontContent } from "../../../components/storefront/storefront-content";
 import { StorefrontHeader } from "../../../components/storefront/storefront-header";
 import { StorefrontInfo } from "../../../components/storefront/storefront-info";
 import { StorefrontShell } from "../../../components/storefront/storefront-shell";
-import { contentApi, settled, storesApi } from "../../../lib/api";
+import { contentApi, followsApi, settled, storesApi } from "../../../lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -83,7 +84,7 @@ export default async function StorefrontPage({ params }: PageProps) {
     notFound();
   }
 
-  const [products, published, content] = await Promise.all([
+  const [products, published, content, followers] = await Promise.all([
     settled(
       storesApi.listStoreProducts(username),
       [] as ProductCard[],
@@ -97,6 +98,13 @@ export default async function StorefrontPage({ params }: PageProps) {
       [] as PublicContentPost[],
       `content for @${username}`,
     ),
+    // The count falls back to zero rather than to an invented figure, and the
+    // button still works: it reads the real state once it mounts.
+    settled(
+      followsApi.getFollowerCount(username),
+      { followerCount: 0 },
+      `follower count for @${username}`,
+    ),
   ]);
 
   if (published) {
@@ -106,13 +114,14 @@ export default async function StorefrontPage({ params }: PageProps) {
         store={store}
         products={products}
         content={content}
+        followerCount={followers.followerCount}
       />
     );
   }
 
   return (
     <StorefrontShell appearance={store.appearance} className="pb-20">
-      <StorefrontHeader store={store} />
+      <StorefrontHeader store={store} followerCount={followers.followerCount} />
 
       <div
         className="page-shell flex flex-col"
@@ -138,11 +147,13 @@ function PublishedStorefront({
   store,
   products,
   content,
+  followerCount,
 }: {
   config: StorefrontConfig;
   store: Awaited<ReturnType<typeof storesApi.getStore>>;
   products: ProductCard[];
   content: PublicContentPost[];
+  followerCount: number;
 }) {
   const { theme, homepage } = config;
   const cards = products.map(toStorefrontProduct);
@@ -183,6 +194,14 @@ function PublishedStorefront({
           })),
         ]}
       />
+
+      <StoreContainer preset={theme.preset} className="mt-6">
+        <FollowButton
+          username={store.username}
+          storeName={store.name}
+          initialFollowerCount={followerCount}
+        />
+      </StoreContainer>
 
       <div
         className="flex flex-col"

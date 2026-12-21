@@ -38,7 +38,10 @@ export class UnconfiguredInstagramProvider implements InstagramProvider {
     throw new ServiceUnavailableException(REASON);
   }
 
-  fetchMedia(): Promise<InstagramRemoteMedia[]> {
+  fetchMedia(): Promise<{
+    media: InstagramRemoteMedia[];
+    skipped: Array<{ externalId: string; reason: string }>;
+  }> {
     throw new ServiceUnavailableException(REASON);
   }
 

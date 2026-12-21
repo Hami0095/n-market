@@ -262,13 +262,17 @@ export class InstagramService {
   async sync(storeId: string): Promise<InstagramSyncResult> {
     const { account, accessToken } = await this.authorize(storeId);
 
-    let remote: InstagramRemoteMedia[];
+    let fetched: {
+      media: InstagramRemoteMedia[];
+      skipped: Array<{ externalId: string; reason: string }>;
+    };
     try {
-      remote = await this.instagram.fetchMedia(accessToken, SYNC_POST_LIMIT);
+      fetched = await this.instagram.fetchMedia(accessToken, SYNC_POST_LIMIT);
     } catch (error) {
       await this.recordFailure(account.id, error);
       throw error;
     }
+    const remote = fetched.media;
 
     const existing = await this.prisma.storeContentPost.findMany({
       where: {
@@ -288,7 +292,9 @@ export class InstagramService {
       existing.map((post) => [post.externalId ?? "", post]),
     );
 
-    const skipped: InstagramSyncResult["skipped"] = [];
+    // Starts with whatever the provider itself left behind — a video post, or
+    // one Instagram described incompletely — so the seller is told about it.
+    const skipped: InstagramSyncResult["skipped"] = [...fetched.skipped];
     let created = 0;
     let updated = 0;
 
@@ -324,7 +330,7 @@ export class InstagramService {
     });
 
     return {
-      fetched: remote.length,
+      fetched: remote.length + fetched.skipped.length,
       created,
       updated,
       skipped,
@@ -577,7 +583,7 @@ export class InstagramService {
 }
 
 function kindFor(kind: InstagramRemoteMedia["kind"]): StoreContentKind {
-  if (kind === "CAROUSEL") return StoreContentKind.CAROUSEL;
-  if (kind === "VIDEO") return StoreContentKind.VIDEO;
-  return StoreContentKind.IMAGE;
+  return kind === "CAROUSEL"
+    ? StoreContentKind.CAROUSEL
+    : StoreContentKind.IMAGE;
 }
