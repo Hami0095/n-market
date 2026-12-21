@@ -134,3 +134,36 @@ export { Toaster, toast } from "./toast";
 
 // ---- Icons ----
 export { InstagramGlyph } from "./icons/instagram";
+
+// ---- Storefront theme engine ----
+export {
+  THEME_RECIPES,
+  THEME_PRESET_OPTIONS,
+  FONT_PRESET_LABELS,
+  buildStorefrontTheme,
+  normaliseHex,
+  contrastOn,
+} from "./storefront/theme-engine";
+export type { ThemeRecipe } from "./storefront/theme-engine";
+export {
+  StorefrontRoot,
+  StoreContainer,
+  StoreHeading,
+  StoreSection,
+  StoreButton,
+  StoreHeader,
+  StoreFooter,
+  presetLabel,
+} from "./storefront/storefront-chrome";
+export {
+  StoreProductCard,
+  StorefrontSectionView,
+} from "./storefront/storefront-sections";
+export type {
+  StorefrontProduct,
+  StorefrontCategory,
+  SectionData,
+} from "./storefront/storefront-sections";
+export { SectionManager } from "./storefront/section-manager";
+export { StorefrontPreview } from "./storefront/storefront-preview";
+export { StorefrontDesigner } from "./storefront/storefront-designer";

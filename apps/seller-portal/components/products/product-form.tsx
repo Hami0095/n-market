@@ -16,7 +16,10 @@ import {
   Textarea,
   toast,
 } from "@marketplace/ui";
-import { productSchema, type ProductInput } from "@marketplace/validation";
+import {
+  productSchema,
+  type ProductInput,
+} from "@marketplace/validation/commerce";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

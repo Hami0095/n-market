@@ -35,16 +35,50 @@ back and forward navigation.
 
 ## Storefront theme engine
 
-A storefront's appearance is data (`StoreAppearance`: preset, two brand
-colours, font, layout, grid columns), not code. `lib/storefront/theme.ts`
-compiles it into `--store-*` custom properties; storefront components consume
-those variables with transitions, so changing a colour or font in the seller's
-settings **animates** the live preview instead of reloading it. Text colour
-against a brand colour is chosen with the WCAG relative-luminance formula, so a
-pale accent never produces unreadable text.
+A storefront's appearance is data, not code. `StorefrontThemeConfig` (preset,
+font, four brand colours, header style, product-card style, button style, grid
+density, columns) and `StorefrontHomepageConfig` (an ordered list of sections,
+each enabled or not) are validated JSON. `packages/ui/src/storefront/` compiles
+them into `--store-*` custom properties and renders them.
 
-The same engine is used by the storefront itself and by the settings preview,
-so what a seller previews is what customers see.
+Five presets — Minimal/Luxury, Fashion/Editorial, Streetwear/Bold,
+Modern/Colorful, Clean/Tech — differ in layout structure, not only colour:
+header composition, product-card treatment, grid rhythm, radii, type scale and
+section spacing all change. One shared engine renders all five, and a storefront
+ships no CSS or JavaScript for the four presets it is not using.
+
+Typography is independent of the preset. Every store starts on the
+marketplace-wide default (a system sans in the familiar social-app idiom, no
+proprietary font copied), and changing a preset never changes the font.
+
+Nothing in this engine executes seller-provided HTML, CSS or JavaScript. There
+is no field anywhere in the configuration that accepts markup; image addresses
+are restricted to `/uploads/` or `https://`, and call-to-action links to
+internal paths. Configuration is validated on the way in and parsed again on the
+way out, so a row written by an older version — or edited by hand — falls back
+to defaults rather than reaching a page.
+
+### Draft and published
+
+`StorefrontConfig` is stored twice per store: a draft the seller edits and a
+published copy customers read. `GET /storefront/public/:slug` reads the
+published copy only, so work in progress is never public, and publishing copies
+configuration alone — products, variants, inventory and orders are not touched,
+so switching theme cannot disturb commerce data.
+
+The editing surface (`StorefrontDesigner`) is shared by the seller portal and
+by an administrator working with the seller's permission, so there is one
+editor rather than two that can drift.
+
+### Delegated access
+
+An administrator can configure a seller's storefront only under a grant the
+seller approved: named permissions, an expiry, and immediate revocation. This is
+not impersonation — the administrator stays themselves, the server re-checks the
+grant on every protected call, each change is written to an audit trail the
+seller reads, and the admin portal shows a banner that cannot be dismissed.
+Publishing is not delegable at all: the publish endpoint does not accept
+`onBehalfOf`.
 
 ## API layer
 
@@ -70,3 +104,7 @@ no fallback at all: there is no honest way to fake them.
 - Instagram access tokens stay on the server. The browser receives an
   authorization URL, never a token.
 - Seller data scoping (customers, orders, products) is enforced server-side.
+- Delegated admin access is authorised server-side in one place
+  (`StoreAccessService`), against a fresh read of the grant. A seller's
+  credentials, payouts, settlements and customers are not delegable, so no
+  permission exists that could reach them.

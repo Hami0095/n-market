@@ -1,10 +1,10 @@
 import type { LucideIcon } from "lucide-react";
-import { Boxes, Receipt, Settings, Users } from "lucide-react";
+import { Boxes, Palette, Receipt, Settings, Users } from "lucide-react";
 
 /**
  * The seller portal's navigation.
  *
- * There are exactly four sections. This is a working tool, not an analytics
+ * There are exactly five sections. This is a working tool, not an analytics
  * product — do not add a "Dashboard", "Analytics" or "Insights" entry here.
  * The overview at `/` is reachable from the logo and the Home item only.
  */
@@ -31,6 +31,12 @@ export const SELLER_SECTIONS: Array<{
     label: "Customers",
     icon: Users,
     description: "Who buys from you, and what they bought",
+  },
+  {
+    href: "/settings/brand",
+    label: "Storefront",
+    icon: Palette,
+    description: "Theme, brand colours and your homepage",
   },
   {
     href: "/settings",

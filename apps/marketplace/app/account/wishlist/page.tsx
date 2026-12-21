@@ -57,15 +57,15 @@ export default function WishlistPage() {
   });
 
   return (
-    <div className="page-shell py-10 sm:py-14">
-      <header>
-        <p className="text-overline font-medium uppercase tracking-[0.14em] text-neutral-400">
-          My account
+    <div>
+      <header className="pb-4">
+        <h2 className="text-sm font-medium">Saved</h2>
+        <p className="mt-0.5 text-xs text-neutral-500">
+          Products and stores you have kept for later.
         </p>
-        <h1 className="mt-2 text-headline font-medium tracking-tight">Saved</h1>
       </header>
 
-      <Tabs defaultValue="products" className="mt-8">
+      <Tabs defaultValue="products">
         <TabsList>
           <TabsTrigger
             value="products"
@@ -95,7 +95,7 @@ export default function WishlistPage() {
                 }
               />
             ) : (
-              <ProductGridSkeleton count={8} columns={4} />
+              <ProductGridSkeleton count={8} columns={3} />
             )
           ) : (productsQuery.data ?? []).length === 0 ? (
             <EmptyState
@@ -109,7 +109,7 @@ export default function WishlistPage() {
               }
             />
           ) : (
-            <ProductGrid products={productsQuery.data ?? []} columns={4} />
+            <ProductGrid products={productsQuery.data ?? []} columns={3} />
           )}
         </TabsContent>
 

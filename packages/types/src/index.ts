@@ -90,3 +90,5 @@ export type AuthResult = {
 
 /* Commerce contracts for catalogue, storefronts, orders, Instagram and admin. */
 export * from "./commerce";
+
+export * from "./storefront";

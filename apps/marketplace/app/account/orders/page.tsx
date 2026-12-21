@@ -21,19 +21,16 @@ export default async function OrdersPage() {
   );
 
   return (
-    <div className="page-shell py-10 sm:py-14">
-      <header>
-        <p className="text-overline font-medium uppercase tracking-[0.14em] text-neutral-400">
-          My account
+    <div>
+      <header className="pb-4">
+        <h2 className="text-sm font-medium">Your orders</h2>
+        <p className="mt-0.5 text-xs text-neutral-500">
+          Every order you have placed, newest first.
         </p>
-        <h1 className="mt-2 text-headline font-medium tracking-tight">
-          Your orders
-        </h1>
       </header>
 
       {page.items.length === 0 ? (
         <EmptyState
-          className="mt-10"
           icon={<Package className="h-6 w-6" aria-hidden="true" />}
           title="No orders yet"
           description="Once you buy something, you'll be able to follow it from the seller's workshop to your door."
@@ -44,13 +41,13 @@ export default async function OrdersPage() {
           }
         />
       ) : (
-        <ul className="mt-10 space-y-4">
+        <ul className="space-y-3">
           {page.items.map((order) => (
             <li key={order.id}>
               <Card padding="none" interactive className="overflow-hidden">
                 <Link
                   href={`/account/orders/${order.reference}`}
-                  className="block p-5 sm:p-6"
+                  className="block p-4 sm:p-5"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-center gap-4">

@@ -51,6 +51,43 @@ starting an Instagram OAuth flow, and starting a payment.
 | GET POST PATCH DELETE | `/users/me/contacts`, `/users/me/addresses` |                                       |
 | GET                   | `/health`                                   |                                       |
 
+### Onboarding, storefront configuration and assisted setup
+
+All of these are implemented and enforced server-side. The frontend has no mock
+fallback for any of them: a storefront configuration, an assistance request or
+an access grant that does not exist on the server must never be shown, because
+each one records a decision somebody actually made about their account.
+
+| Method                | Path                                           | Notes                                                                    |
+| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
+| GET                   | `/onboarding`                                  | Resumable progress and `publishBlockers`. Authenticated, not role-gated. |
+| PUT                   | `/onboarding`                                  | Autosave. Merges into what was saved before.                             |
+| GET                   | `/storefront/config`                           | The draft and the published configuration. Accepts `onBehalfOf`.         |
+| PUT                   | `/storefront/config/theme`                     | Draft only. Accepts `onBehalfOf`; needs `STORE_THEME_MANAGE`.            |
+| PUT                   | `/storefront/config/homepage`                  | Draft only. Accepts `onBehalfOf`; needs `STORE_HOMEPAGE_MANAGE`.         |
+| POST                  | `/storefront/config/publish`                   | **No `onBehalfOf`.** Publishing is the seller's own act.                 |
+| POST                  | `/storefront/config/discard`                   | **No `onBehalfOf`.** Throws the draft away.                              |
+| GET                   | `/storefront/public/:slug`                     | Public. Serves `published*` only; `null` when never published.           |
+| POST                  | `/assistance`                                  | Seller asks for setup help. One open request at a time.                  |
+| GET                   | `/assistance/mine`                             | Seller's own requests.                                                   |
+| POST                  | `/assistance/mine/:id/cancel`                  |                                                                          |
+| POST                  | `/assistance/mine/:id/approve`                 | Seller signs off on what was configured.                                 |
+| GET                   | `/assistance`                                  | Admin queue. `ADMIN` only.                                               |
+| PATCH                 | `/assistance/:id/status`                       | `ADMIN` only. Writes an audit entry.                                     |
+| GET                   | `/delegation/mine`                             | Grants over the seller's own store.                                      |
+| POST                  | `/delegation/mine/:id/approve`                 | Narrows to the intersection with what was requested.                     |
+| POST                  | `/delegation/mine/:id/decline`                 |                                                                          |
+| POST                  | `/delegation/mine/:id/revoke`                  | Takes effect on the admin's next request.                                |
+| GET                   | `/delegation/mine/:id/activity`                | Audit trail the seller reads.                                            |
+| POST                  | `/delegation/requests`                         | `ADMIN` asks a seller for named permissions. Grants nothing.             |
+| GET                   | `/delegation/requests`                         | `ADMIN`'s own requests.                                                  |
+| GET                   | `/delegation/requests/:sellerProfileId/active` | Whether this admin currently holds a grant.                              |
+| GET POST PATCH DELETE | `/seller/catalogue`                            | Products with per-variant price and stock.                               |
+
+There is deliberately no endpoint, and no permission, that exposes a seller's
+credentials, payouts, settlements or customers to an administrator. Those are
+not delegable, so they cannot be requested by mistake.
+
 ## Expected, not yet built
 
 ### Catalogue

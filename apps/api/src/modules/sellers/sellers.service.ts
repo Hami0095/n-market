@@ -11,6 +11,7 @@ import type {
   StoreSettingsInput,
 } from "@marketplace/validation";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import { StorefrontService } from "../storefront/storefront.service";
 import {
   IMAGE_STORAGE_PROVIDER,
   type ImageStorageProvider,
@@ -31,6 +32,7 @@ export class SellersService {
     private readonly prisma: PrismaService,
     @Inject(IMAGE_STORAGE_PROVIDER)
     private readonly imageStorage: ImageStorageProvider,
+    private readonly storefront: StorefrontService,
   ) {}
 
   async onboard(userId: string, input: SellerOnboardingInput) {
@@ -83,6 +85,9 @@ export class SellersService {
         }
         return createdStore;
       });
+      // Give the new store a complete, publishable storefront configuration
+      // immediately, so a seller never meets an unconfigured storefront.
+      await this.storefront.initialise(store.id, store.name);
       return { store: toSellerStore(store) };
     } catch (error) {
       if (isUniqueViolation(error)) {

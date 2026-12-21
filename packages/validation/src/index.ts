@@ -141,5 +141,14 @@ export type AddressUpdateInput = z.infer<typeof addressUpdateSchema>;
 export type SellerOnboardingInput = z.infer<typeof sellerOnboardingSchema>;
 export type StoreSettingsInput = z.infer<typeof storeSettingsSchema>;
 
-/* Commerce, storefront and product schemas. */
-export * from "./commerce";
+/*
+ * Commerce, storefront and catalogue schemas are NOT re-exported here.
+ *
+ * This file is loaded as TypeScript at runtime by the API (Node strips the
+ * types), and under that loader an extensionless relative re-export does not
+ * resolve. Import those modules by subpath instead:
+ *
+ *   @marketplace/validation/commerce
+ *   @marketplace/validation/storefront
+ *   @marketplace/validation/catalogue
+ */

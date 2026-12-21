@@ -9,7 +9,7 @@ import {
   Reveal,
   StaggerItem,
 } from "@marketplace/ui";
-import { ArrowRight, Boxes, Palette, Receipt, Users } from "lucide-react";
+import { ArrowRight, Palette, Receipt, Store, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionHeader } from "../../components/marketing/section-header";
@@ -26,14 +26,14 @@ const SELLER_APP_URL =
 
 const STEPS = [
   {
-    icon: InstagramGlyph,
-    title: "Connect Instagram",
-    body: "We verify you are the business behind the account. This is required — it is how customers know a store is genuine.",
+    icon: Store,
+    title: "Tell us about your store",
+    body: "A name, a handle and a line about what you make. That is all it takes to open — we set the rest up with you.",
   },
   {
-    icon: Boxes,
+    icon: InstagramGlyph,
     title: "Bring your catalogue",
-    body: "Import your existing posts as drafts, then set the things a post never contains: price, stock and sizes.",
+    body: "Connect Instagram if you want to import existing posts as drafts, then set what a post never contains: price, stock and sizes. Entirely optional.",
   },
   {
     icon: Palette,

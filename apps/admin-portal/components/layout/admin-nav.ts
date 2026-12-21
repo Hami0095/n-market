@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   FolderTree,
+  HandHelping,
   Gauge,
   Receipt,
   Scale,
@@ -23,6 +24,12 @@ export const ADMIN_SECTIONS: Array<{
 }> = [
   { href: "/", label: "Overview", icon: Gauge, group: "Oversight" },
   { href: "/sellers", label: "Sellers", icon: Store, group: "Oversight" },
+  {
+    href: "/assistance",
+    label: "Assisted setup",
+    icon: HandHelping,
+    group: "Oversight",
+  },
   {
     href: "/moderation",
     label: "Moderation",

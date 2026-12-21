@@ -8,6 +8,7 @@
  */
 export { api, ApiError, NotImplementedError, settled } from "./client";
 export * as authApi from "./auth";
+export * as accountApi from "./account";
 export * as productsApi from "./products";
 export * as storesApi from "./stores";
 export * as ordersApi from "./orders";

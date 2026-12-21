@@ -20,6 +20,10 @@ export const config = {
    * so a broken production API surfaces as an error rather than fake data.
    */
   useMockFallback: process.env.NEXT_PUBLIC_ENABLE_MOCKS === "true",
+  /** The seller portal is a separate application on its own origin. */
+  sellerPortalUrl: (
+    process.env.NEXT_PUBLIC_SELLER_PORTAL_URL ?? "http://localhost:3002"
+  ).replace(/\/$/, ""),
   storeUrl(username: string): string {
     return `/store/${encodeURIComponent(username)}`;
   },

@@ -13,12 +13,13 @@
 @source "../lib";
 
 /*
- * Styling for the existing identity components.
+ * Styling for the sign-in and verification screens.
  *
- * `auth-form.tsx` and `account-dashboard.tsx` are working, API-wired
- * components that use semantic class names rather than utilities. Rather than
- * rewrite them — and risk their behaviour — their classes are defined here
- * against the shared design tokens, so they inherit the new visual language.
+ * `auth-form.tsx` is a working, API-wired component that uses semantic class
+ * names rather than utilities. Rather than rewrite it — and risk its
+ * behaviour — its classes are defined here against the shared design tokens,
+ * so it inherits the new visual language. The account screen no longer uses
+ * them: it is built from `@marketplace/ui` primitives.
  *
  * New components should use Tailwind utilities and `@marketplace/ui`
  * primitives; nothing should be added to this block.
@@ -60,27 +61,6 @@
     margin: 0 0 1.5rem;
   }
 
-  .identity-dashboard {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-  }
-
-  .identity-section {
-    background: var(--color-surface);
-    border: 1px solid var(--color-neutral-200);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-subtle);
-    padding: clamp(1.25rem, 3vw, 1.75rem);
-  }
-
-  .identity-section > h2 {
-    font-size: 1rem;
-    font-weight: 500;
-    letter-spacing: -0.015em;
-    margin: 0 0 1rem;
-  }
-
   .identity-eyebrow {
     font-size: 0.6875rem;
     font-weight: 500;
@@ -90,40 +70,13 @@
     margin: 0 0 0.375rem;
   }
 
-  .identity-item {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    padding-block: 0.875rem;
-    border-bottom: 1px solid var(--color-neutral-200);
-  }
-
-  .identity-item:last-of-type {
-    border-bottom: 0;
-  }
-
-  .identity-item p {
-    margin: 0;
-    font-size: 0.875rem;
-    line-height: 1.6;
-  }
-
   /* Forms -------------------------------------------------------- */
-  .identity-form,
-  .identity-address-form {
+  .identity-form {
     display: grid;
     gap: 0.875rem;
   }
 
-  .identity-address-form {
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    align-items: end;
-  }
-
-  .identity-form label,
-  .identity-address-form label {
+  .identity-form label {
     display: grid;
     gap: 0.375rem;
     font-size: 0.875rem;
@@ -134,9 +87,6 @@
   .identity-form input,
   .identity-form select,
   .identity-form textarea,
-  .identity-address-form input,
-  .identity-address-form select,
-  .identity-address-form textarea,
   .identity-panel input,
   .identity-panel select {
     width: 100%;
@@ -154,8 +104,7 @@
       box-shadow var(--duration-fast) var(--ease-standard);
   }
 
-  .identity-form textarea,
-  .identity-address-form textarea {
+  .identity-form textarea {
     height: auto;
     min-height: 5rem;
     padding-block: 0.75rem;
@@ -163,7 +112,6 @@
   }
 
   .identity-form input:hover,
-  .identity-address-form input:hover,
   .identity-panel input:hover {
     border-color: var(--color-neutral-400);
   }
@@ -171,9 +119,6 @@
   .identity-form input:focus,
   .identity-form select:focus,
   .identity-form textarea:focus,
-  .identity-address-form input:focus,
-  .identity-address-form select:focus,
-  .identity-address-form textarea:focus,
   .identity-panel input:focus,
   .identity-panel select:focus {
     outline: none;
@@ -243,8 +188,6 @@
     text-decoration-color: var(--color-ink);
   }
 
-  .identity-actions,
-  .identity-contact-actions,
   .identity-links {
     display: flex;
     flex-wrap: wrap;
@@ -292,20 +235,5 @@
   .identity-delivery {
     background: var(--color-info-soft);
     color: var(--color-info);
-  }
-
-  .identity-empty {
-    margin: 0;
-    padding: 2rem 1rem;
-    text-align: center;
-    font-size: 0.875rem;
-    color: var(--color-neutral-500);
-    border: 1px dashed var(--color-neutral-300);
-    border-radius: var(--radius-md);
-  }
-
-  .identity-section .wide,
-  .identity-address-form .wide {
-    grid-column: 1 / -1;
   }
 }

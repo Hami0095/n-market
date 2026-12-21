@@ -22,7 +22,7 @@ import {
   PROVINCES,
   checkoutSchema,
   type CheckoutInput,
-} from "@marketplace/validation";
+} from "@marketplace/validation/commerce";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, Banknote, CreditCard, ShoppingBag } from "lucide-react";
 import Image from "next/image";

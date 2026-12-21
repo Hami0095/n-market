@@ -1,6 +1,5 @@
 "use client";
 
-import type { StoreAppearance } from "@marketplace/types";
 import {
   Accordion,
   AccordionContent,
@@ -24,10 +23,12 @@ import {
   formatDate,
   toast,
 } from "@marketplace/ui";
-import { PROVINCES, storeIdentitySchema } from "@marketplace/validation";
+import {
+  PROVINCES,
+  storeIdentitySchema,
+} from "@marketplace/validation/commerce";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
   Copy,
@@ -38,12 +39,10 @@ import {
   Store,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import type { z } from "zod";
 import { PageHeading } from "../../components/layout/portal-shell";
-import { AppearanceEditor } from "../../components/settings/appearance-editor";
-import { StorefrontPreview } from "../../components/settings/storefront-preview";
 import { config } from "../../lib/config";
 import { instagramApi, sellerApi } from "../../lib/api";
 
@@ -58,7 +57,6 @@ type IdentityInput = z.infer<typeof storeIdentitySchema>;
  */
 export default function SettingsPage() {
   const queryClient = useQueryClient();
-  const [appearance, setAppearance] = useState<StoreAppearance | null>(null);
   const [copied, setCopied] = useState(false);
   const [publishDialog, setPublishDialog] = useState(false);
 
@@ -73,13 +71,6 @@ export default function SettingsPage() {
     queryFn: () => instagramApi.getConnection(),
     retry: false,
   });
-
-  // Seed the editable appearance once the store has loaded.
-  useEffect(() => {
-    if (store.data && appearance === null) {
-      setAppearance(store.data.appearance);
-    }
-  }, [store.data, appearance]);
 
   const identityForm = useForm<IdentityInput>({
     resolver: zodResolver(storeIdentitySchema),
@@ -110,23 +101,6 @@ export default function SettingsPage() {
           error instanceof Error
             ? error.message
             : "Nothing was changed. Please try again.",
-      }),
-  });
-
-  const appearanceMutation = useMutation({
-    mutationFn: (next: StoreAppearance) => sellerApi.updateAppearance(next),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(["seller-store"], updated);
-      toast.success("Appearance saved", {
-        description: "Your storefront has been updated.",
-      });
-    },
-    onError: (error) =>
-      toast.error("Couldn't save your appearance", {
-        description:
-          error instanceof Error
-            ? error.message
-            : "Your storefront is unchanged.",
       }),
   });
 
@@ -189,10 +163,6 @@ export default function SettingsPage() {
   }
 
   const data = store.data;
-  const activeAppearance = appearance ?? data.appearance;
-  const appearanceDirty =
-    JSON.stringify(activeAppearance) !== JSON.stringify(data.appearance);
-
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
       <PageHeading
@@ -205,7 +175,7 @@ export default function SettingsPage() {
         }
       />
 
-      <div className="mt-9 grid gap-10 lg:grid-cols-[1fr_26rem] lg:gap-12">
+      <div className="mt-9">
         <div className="space-y-6">
           {/* Store identity -------------------------------------- */}
           <Card padding="lg">
@@ -282,49 +252,23 @@ export default function SettingsPage() {
             </div>
           </Card>
 
-          {/* Appearance ------------------------------------------ */}
+          {/* Storefront and access ------------------------------ */}
           <Card padding="lg">
-            <SectionTitle icon={Palette} title="Appearance" />
+            <SectionTitle icon={Palette} title="Your storefront" />
             <p className="mt-1.5 text-xs leading-relaxed text-neutral-500">
-              Changes show in the preview immediately. Nothing is live until you
-              save.
+              Theme, brand colours, typography and homepage sections live in the
+              brand studio, beside a live preview. Changes there stay private
+              until you publish them.
             </p>
             <Separator className="my-5" />
-
-            <AppearanceEditor
-              value={activeAppearance}
-              onChange={setAppearance}
-            />
-
-            <AnimatePresence initial={false}>
-              {appearanceDirty ? (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
-                  className="overflow-hidden"
-                >
-                  <div className="flex flex-wrap items-center gap-2.5 pt-6">
-                    <Button
-                      loading={appearanceMutation.isPending}
-                      loadingLabel="Saving"
-                      onClick={() =>
-                        appearanceMutation.mutate(activeAppearance)
-                      }
-                    >
-                      Save appearance
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => setAppearance(data.appearance)}
-                    >
-                      Discard changes
-                    </Button>
-                  </div>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" asChild>
+                <Link href="/settings/brand">Open the brand studio</Link>
+              </Button>
+              <Button variant="ghost" asChild>
+                <Link href="/settings/access">Account access</Link>
+              </Button>
+            </div>
           </Card>
 
           {/* Collapsible groups ---------------------------------- */}
@@ -507,11 +451,6 @@ export default function SettingsPage() {
             />
           </Card>
         </div>
-
-        {/* Live preview ------------------------------------------ */}
-        <aside className="lg:sticky lg:top-6 lg:self-start">
-          <StorefrontPreview store={data} appearance={activeAppearance} />
-        </aside>
       </div>
 
       {/* Publish confirmation ---------------------------------- */}

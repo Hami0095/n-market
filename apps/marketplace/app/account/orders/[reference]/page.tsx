@@ -40,8 +40,8 @@ export default async function OrderDetailPage({ params }: PageProps) {
   const { delivery, totals } = order;
 
   return (
-    <div className="page-shell py-10 sm:py-14">
-      <Button asChild variant="ghost" size="sm" className="-ml-3 mb-6">
+    <div>
+      <Button asChild variant="ghost" size="sm" className="-ml-3 mb-4">
         <Link href="/account/orders">
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           All orders

@@ -3,6 +3,12 @@ import { Role, StoreTheme, Prisma } from "@prisma/client";
 import type { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import type { ImageStorageProvider } from "../../infrastructure/providers/image-storage.interface";
 import { SellersService } from "./sellers.service";
+import type { StorefrontService } from "../storefront/storefront.service";
+
+/** The storefront config a new store gets is covered by its own tests. */
+const storefront = {
+  initialise: jest.fn().mockResolvedValue(undefined),
+} as unknown as StorefrontService;
 
 describe("SellersService", () => {
   const store = {
@@ -41,7 +47,7 @@ describe("SellersService", () => {
     const prisma = {
       $transaction: jest.fn((callback) => callback(transaction)),
     } as unknown as PrismaService;
-    const service = new SellersService(prisma, imageStorage);
+    const service = new SellersService(prisma, imageStorage, storefront);
 
     await expect(
       service.onboard("user-id", {
@@ -78,7 +84,7 @@ describe("SellersService", () => {
     const prisma = {
       $transaction: jest.fn((callback) => callback(transaction)),
     } as unknown as PrismaService;
-    const service = new SellersService(prisma, imageStorage);
+    const service = new SellersService(prisma, imageStorage, storefront);
 
     await expect(
       service.onboard("user-id", {
@@ -94,7 +100,7 @@ describe("SellersService", () => {
         findUnique: jest.fn().mockResolvedValue({ stores: [] }),
       },
     } as unknown as PrismaService;
-    const service = new SellersService(prisma, imageStorage);
+    const service = new SellersService(prisma, imageStorage, storefront);
 
     await expect(
       service.updateStore("different-user", { storeName: "Changed" }),

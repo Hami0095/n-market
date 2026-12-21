@@ -3,7 +3,7 @@ import type {
   ProductDetail,
   ProductStatus,
 } from "@marketplace/types";
-import type { ProductInput } from "@marketplace/validation";
+import type { ProductInput } from "@marketplace/validation/commerce";
 import { api, queryString, withMockFallback } from "./client";
 import { mockSellerCategories, mockSellerProducts } from "../mock/products";
 

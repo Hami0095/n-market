@@ -3,6 +3,7 @@ import type {
   ProductCard,
   PublicStore,
   StoreCard,
+  StorefrontConfig,
 } from "@marketplace/types";
 import { mockProducts, mockProductCards } from "../mock/products";
 import { findMockStore, mockStoreCards, mockStores } from "../mock/stores";
@@ -11,6 +12,7 @@ import {
   api,
   NotImplementedError,
   queryString,
+  settled,
   withMockFallback,
 } from "./client";
 
@@ -156,3 +158,22 @@ function withProductCounts(): StoreCard[] {
 }
 
 export { mockStores as _sampleStores };
+
+/**
+ * The storefront configuration a seller has published.
+ *
+ * Returns null when the store has never been published, so the page can fall
+ * back to a plain catalogue rather than an empty themed shell. The draft is
+ * never served here — this endpoint only ever reads `published*`.
+ */
+export function getPublishedStorefront(
+  username: string,
+): Promise<StorefrontConfig | null> {
+  return settled(
+    api.request<StorefrontConfig | null>(
+      `/storefront/public/${encodeURIComponent(username)}`,
+    ),
+    null,
+    `storefront configuration for @${username}`,
+  );
+}
