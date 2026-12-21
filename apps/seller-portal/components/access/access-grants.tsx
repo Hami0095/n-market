@@ -10,9 +10,7 @@ import {
   Button,
   Card,
   CheckboxField,
-  Dialog,
-  DialogContent,
-  DialogTrigger,
+  ConfirmDialog,
   EmptyState,
   Field,
   Input,
@@ -122,7 +120,7 @@ export function AccessGrants() {
                 key={grant.id}
                 grant={grant}
                 onApproved={invalidate}
-                onDecline={() => decline.mutate(grant.id)}
+                onDecline={() => decline.mutateAsync(grant.id)}
                 declining={decline.isPending}
               />
             ))}
@@ -138,7 +136,7 @@ export function AccessGrants() {
               <ActiveGrant
                 key={grant.id}
                 grant={grant}
-                onRevoke={() => revoke.mutate(grant.id)}
+                onRevoke={() => revoke.mutateAsync(grant.id)}
                 revoking={revoke.isPending}
               />
             ))}
@@ -189,7 +187,7 @@ function PendingGrant({
 }: {
   grant: DelegatedAccessGrant;
   onApproved: () => void;
-  onDecline: () => void;
+  onDecline: () => Promise<unknown>;
   declining: boolean;
 }) {
   const [chosen, setChosen] = useState<DelegatedPermission[]>(
@@ -289,52 +287,34 @@ function PendingGrant({
       </Field>
 
       <div className="mt-5 flex flex-wrap gap-2">
-        <Dialog>
-          <DialogTrigger asChild>
+        <ConfirmDialog
+          trigger={
             <Button size="sm" disabled={chosen.length === 0}>
               Allow
             </Button>
-          </DialogTrigger>
-          <DialogContent
-            title="Allow these changes?"
-            description={`${grant.adminName} will be able to make the ${chosen.length} change${chosen.length === 1 ? "" : "s"} you ticked for the next ${hours} hour${hours === 1 ? "" : "s"}. You stay the owner of your store, every change is recorded under their name, and only you can publish it.`}
-          >
-            <div className="mt-5 flex justify-end">
-              <Button
-                size="sm"
-                loading={approve.isPending}
-                loadingLabel="Allowing"
-                onClick={() => approve.mutate()}
-              >
-                Allow
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+          }
+          title="Allow these changes?"
+          description={`${grant.adminName} will be able to make the ${chosen.length} change${chosen.length === 1 ? "" : "s"} you ticked for the next ${hours} hour${hours === 1 ? "" : "s"}. You stay the owner of your store, every change is recorded under their name, and only you can publish it.`}
+          confirmLabel="Allow"
+          pendingLabel="Allowing"
+          pending={approve.isPending}
+          onConfirm={() => approve.mutateAsync()}
+        />
 
-        <Dialog>
-          <DialogTrigger asChild>
+        <ConfirmDialog
+          trigger={
             <Button size="sm" variant="ghost">
               Decline
             </Button>
-          </DialogTrigger>
-          <DialogContent
-            title="Decline this request?"
-            description="No access is granted and nothing changes. They can ask again later."
-          >
-            <div className="mt-5 flex justify-end">
-              <Button
-                size="sm"
-                variant="danger"
-                loading={declining}
-                loadingLabel="Declining"
-                onClick={onDecline}
-              >
-                Decline
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+          }
+          title="Decline this request?"
+          description="No access is granted and nothing changes. They can ask again later."
+          confirmLabel="Decline"
+          pendingLabel="Declining"
+          variant="danger"
+          pending={declining}
+          onConfirm={onDecline}
+        />
       </div>
     </Card>
   );
@@ -346,7 +326,7 @@ function ActiveGrant({
   revoking,
 }: {
   grant: DelegatedAccessGrant;
-  onRevoke: () => void;
+  onRevoke: () => Promise<unknown>;
   revoking: boolean;
 }) {
   const activity = useQuery({
@@ -402,29 +382,20 @@ function ActiveGrant({
         )}
       </div>
 
-      <Dialog>
-        <DialogTrigger asChild>
+      <ConfirmDialog
+        trigger={
           <Button size="sm" variant="outline" className="mt-4">
             Withdraw access
           </Button>
-        </DialogTrigger>
-        <DialogContent
-          title="Withdraw access now?"
-          description="They lose the ability to make any further changes immediately. Anything they already changed stays as it is — you can edit or undo it yourself."
-        >
-          <div className="mt-5 flex justify-end">
-            <Button
-              size="sm"
-              variant="danger"
-              loading={revoking}
-              loadingLabel="Withdrawing"
-              onClick={onRevoke}
-            >
-              Withdraw
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        }
+        title="Withdraw access now?"
+        description="They lose the ability to make any further changes immediately. Anything they already changed stays as it is — you can edit or undo it yourself."
+        confirmLabel="Withdraw"
+        pendingLabel="Withdrawing"
+        variant="danger"
+        pending={revoking}
+        onConfirm={onRevoke}
+      />
     </Card>
   );
 }
