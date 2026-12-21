@@ -35,4 +35,14 @@ jobs:
           {
             DATABASE_URL: postgresql://marketplace:marketplace@localhost:5432/marketplace,
           }
+      - run: pnpm db:deploy
+        env:
+          {
+            DATABASE_URL: postgresql://marketplace:marketplace@localhost:5432/marketplace,
+          }
+      - run: pnpm test:e2e
+        env:
+          DATABASE_URL: postgresql://marketplace:marketplace@localhost:5432/marketplace
+          JWT_SECRET: test-only-jwt-secret-with-32-random-ish-characters
+          NODE_ENV: test
       - run: pnpm build

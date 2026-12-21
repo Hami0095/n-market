@@ -1,21 +1,40 @@
 import "./globals.css";
+import type { Metadata, Viewport } from "next";
+import { GeistMono } from "geist/font/mono";
+import { GeistSans } from "geist/font/sans";
 import type { ReactNode } from "react";
-import Link from "next/link";
-export default function Layout({ children }: { children: ReactNode }) {
+import { AdminShell } from "../components/layout/admin-shell";
+import { Providers } from "./providers";
+
+export const metadata: Metadata = {
+  title: { default: "Administration", template: "%s · Administration" },
+  description: "Platform operations for the marketplace.",
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#202020",
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body>
-        <aside>
-          <strong>Platform admin</strong>
-          <nav>
-            <Link href="/sellers">Sellers</Link>
-            <Link href="/categories">Categories</Link>
-            <Link href="/moderation">Moderation</Link>
-            <Link href="/orders">Orders</Link>
-            <Link href="/configuration">Configuration</Link>
-          </nav>
-        </aside>
-        <main>{children}</main>
+    <html
+      lang="en"
+      className={`${GeistSans.variable} ${GeistMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="min-h-dvh antialiased">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-ink focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-canvas"
+        >
+          Skip to content
+        </a>
+        <Providers>
+          <AdminShell>{children}</AdminShell>
+        </Providers>
       </body>
     </html>
   );

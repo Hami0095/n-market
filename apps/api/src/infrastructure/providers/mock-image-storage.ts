@@ -7,9 +7,8 @@ export class MockImageStorageProvider implements ImageStorageProvider {
     return { key: `mock/${ownerId}/${Date.now()}` };
   }
 
-  async getSignedUrl(key: string, expiresInSeconds: number) {
-    if (!key || expiresInSeconds < 1)
-      throw new Error("Invalid signed URL request");
+  getPublicUrl(key: string) {
+    if (!key) throw new Error("Invalid public URL request");
     return `mock://local/${encodeURIComponent(key)}`;
   }
 }

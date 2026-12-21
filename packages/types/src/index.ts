@@ -1,7 +1,7 @@
 export type ApiHealth = { status: "ok"; service: "api"; timestamp: string };
-export type Role = "customer" | "seller" | "admin";
+export type Role = "CUSTOMER" | "SELLER" | "ADMIN";
 export type Money = { amount: string; currency: "PKR" };
-export type ContactType = "email" | "phone";
+export type ContactType = "EMAIL" | "PHONE";
 export type ProductSummary = {
   id: string;
   name: string;
@@ -9,3 +9,86 @@ export type ProductSummary = {
   storeName: string;
   price: Money;
 };
+
+export type StoreStatus = "ACTIVE" | "INACTIVE";
+export type StoreTheme = "MINIMAL" | "CLASSIC" | "BOLD";
+
+export type SellerStore = {
+  id: string;
+  name: string;
+  slug: string;
+  bio: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  logoUrl: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  theme: StoreTheme;
+  instagramUsername: string | null;
+  status: StoreStatus;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PublicStorefront = Pick<
+  SellerStore,
+  | "name"
+  | "slug"
+  | "bio"
+  | "logoUrl"
+  | "primaryColor"
+  | "secondaryColor"
+  | "theme"
+  | "instagramUsername"
+> & { products: ProductSummary[] };
+
+export type UserContactSummary = {
+  id: string;
+  type: ContactType;
+  value: string;
+  isPrimary: boolean;
+  verifiedAt: string | null;
+};
+
+export type AddressSummary = {
+  id: string;
+  fullName: string | null;
+  phone: string | null;
+  label: string | null;
+  line1: string;
+  line2: string | null;
+  city: string;
+  province: string;
+  postalCode: string;
+  country: string;
+  deliveryInstructions: string | null;
+  isDefault: boolean;
+};
+
+export type UserSummary = {
+  id: string;
+  roles: Role[];
+  status: "ACTIVE" | "SUSPENDED" | "CLOSED";
+  firstName: string | null;
+  lastName: string | null;
+  profileImageUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+  contacts: UserContactSummary[];
+  addresses?: AddressSummary[];
+  sellerProfile: { id: string; displayName: string } | null;
+};
+
+export type AuthResult = {
+  user: UserSummary;
+  delivery?: Array<{
+    type: ContactType;
+    status: "mock" | "not_configured";
+    previewCode?: string;
+  }>;
+};
+
+/* Commerce contracts for catalogue, storefronts, orders, Instagram and admin. */
+export * from "./commerce";
+
+export * from "./storefront";

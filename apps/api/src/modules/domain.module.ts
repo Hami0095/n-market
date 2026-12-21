@@ -21,6 +21,10 @@ import { ReviewsModule } from "./reviews/reviews.module";
 import { CouponsModule } from "./coupons/coupons.module";
 import { AdminModule } from "./admin/admin.module";
 import { AnalyticsModule } from "./analytics/analytics.module";
+import { StorefrontModule } from "./storefront/storefront.module";
+import { DelegationModule } from "./delegation/delegation.module";
+import { AssistanceModule } from "./assistance/assistance.module";
+import { OnboardingModule } from "./onboarding/onboarding.module";
 
 const modules = [
   AuthModule,
@@ -45,6 +49,10 @@ const modules = [
   CouponsModule,
   AdminModule,
   AnalyticsModule,
+  StorefrontModule,
+  DelegationModule,
+  AssistanceModule,
+  OnboardingModule,
 ];
 
 @Module({ imports: modules, exports: modules })

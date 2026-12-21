@@ -42,437 +42,711 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum IdentityTokenPurpose {
+  EMAIL_VERIFICATION
+  PHONE_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum StoreTheme {
+  MINIMAL
+  CLASSIC
+  BOLD
+}
+
 model User {
-  id String @id @default(uuid()) @db.Uuid
-  role Role[] @default([CUSTOMER])
-  passwordHash String?
-  contacts UserContact[]
-  addresses UserAddress[]
-  sessions Session[]
-  carts Cart[]
-  orders Order[]
-  wishlists Wishlist[]
-  sellerProfile SellerProfile?
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  id              String          @id @default(uuid()) @db.Uuid
+  role            Role[]          @default([CUSTOMER])
+  status          UserStatus      @default(ACTIVE)
+  firstName       String?
+  lastName        String?
+  profileImageUrl String?
+  passwordHash    String?
+  contacts        UserContact[]
+  addresses       Address[]
+  sessions        UserSession[]
+  tokens          IdentityToken[]
+  carts           Cart[]
+  orders          Order[]
+  wishlists       Wishlist[]
+  sellerProfile   SellerProfile?
+  assignedAssistance SellerAssistanceRequest[] @relation("AssistanceAssignee")
+  delegatedAccess    DelegatedAccessGrant[]    @relation("DelegatedAdmin")
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+
   @@map("users")
 }
 
 model UserContact {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type ContactType
-  value String
-  isPrimary Boolean @default(false)
-  verifiedAt DateTime? @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  @@unique([userId, type, value])
-  @@index([type, value])
+  id         String          @id @default(uuid()) @db.Uuid
+  userId     String          @db.Uuid
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       ContactType
+  value      String
+  isPrimary  Boolean         @default(false)
+  verifiedAt DateTime?       @db.Timestamptz(3)
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+  tokens     IdentityToken[]
+
+  @@unique([type, value])
   @@map("user_contacts")
 }
 
-model UserAddress {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  label String?
-  line1 String
-  city String
-  province String
-  postalCode String
-  country String @default("Pakistan")
-  isDefault Boolean @default(false)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+model Address {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String   @db.Uuid
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName             String?
+  phone                String?
+  label                String?
+  line1                String
+  line2                String?
+  city                 String
+  province             String
+  postalCode           String
+  country              String   @default("Pakistan")
+  deliveryInstructions String?
+  isDefault            Boolean  @default(false)
+  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(3)
+
   @@index([userId])
   @@map("user_addresses")
 }
 
-model Session {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash String @unique
-  expiresAt DateTime @db.Timestamptz(3)
-  revokedAt DateTime? @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+model UserSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  familyId   String    @default(uuid()) @db.Uuid
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  lastUsedAt DateTime? @db.Timestamptz(3)
+  userAgent  String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
   @@index([userId, expiresAt])
+  @@index([familyId, revokedAt])
   @@map("sessions")
 }
 
+model IdentityToken {
+  id         String               @id @default(uuid()) @db.Uuid
+  userId     String               @db.Uuid
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId  String?              @db.Uuid
+  contact    UserContact?         @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  purpose    IdentityTokenPurpose
+  tokenHash  String               @unique
+  expiresAt  DateTime             @db.Timestamptz(3)
+  consumedAt DateTime?            @db.Timestamptz(3)
+  attempts   Int                  @default(0)
+  createdAt  DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, purpose, expiresAt])
+  @@index([contactId, purpose, expiresAt])
+  @@map("identity_tokens")
+}
+
 model SellerProfile {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @unique @db.Uuid
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   displayName String
-  verified Boolean @default(false)
-  stores Store[]
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  verified    Boolean  @default(false)
+  stores      Store[]
+  onboarding          SellerOnboardingProgress?
+  assistanceRequests  SellerAssistanceRequest[]
+  delegatedGrants     DelegatedAccessGrant[]
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
   @@map("seller_profiles")
 }
 
 model Store {
-  id String @id @default(uuid()) @db.Uuid
-  sellerId String @db.Uuid
-  seller SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-  name String
-  slug String @unique
-  active Boolean @default(true)
-  instagram InstagramAccount[]
-  products Product[]
-  variants ProductVariant[]
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  id                String             @id @default(uuid()) @db.Uuid
+  sellerId          String             @db.Uuid
+  seller            SellerProfile      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  name              String
+  slug              String             @unique
+  bio               String?            @db.Text
+  contactEmail      String?
+  contactPhone      String?
+  logoUrl           String?
+  primaryColor      String             @default("#171717")
+  secondaryColor    String             @default("#f5f1eb")
+  theme             StoreTheme         @default(MINIMAL)
+  instagramUsername String?
+  active            Boolean            @default(true)
+  instagram         InstagramAccount[]
+  products          Product[]
+  variants          ProductVariant[]
+  storefrontConfig    StorefrontConfig?
+  assistanceRequests  SellerAssistanceRequest[]
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+
+  @@index([sellerId])
   @@map("stores")
 }
 
 model InstagramAccount {
-  id String @id @default(uuid()) @db.Uuid
-  storeId String @db.Uuid
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  instagramUserId String
-  username String
+  id                   String    @id @default(uuid()) @db.Uuid
+  storeId              String    @db.Uuid
+  store                Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  instagramUserId      String
+  username             String
   accessTokenEncrypted String
-  expiresAt DateTime? @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt            DateTime? @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+
   @@unique([storeId, instagramUserId])
   @@map("instagram_accounts")
 }
 
 model Category {
-  id String @id @default(uuid()) @db.Uuid
-  name String
-  slug String @unique
-  parentId String? @db.Uuid
-  parent Category? @relation("CategoryTree", fields: [parentId], references: [id])
+  id       String     @id @default(uuid()) @db.Uuid
+  name     String
+  slug     String     @unique
+  parentId String?    @db.Uuid
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
   children Category[] @relation("CategoryTree")
   products Product[]
+
   @@map("categories")
 }
 
 model Product {
-  id String @id @default(uuid()) @db.Uuid
-  storeId String @db.Uuid
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  categoryId String? @db.Uuid
-  category Category? @relation(fields: [categoryId], references: [id])
-  name String
-  slug String
+  id          String           @id @default(uuid()) @db.Uuid
+  storeId     String           @db.Uuid
+  store       Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  categoryId  String?          @db.Uuid
+  category    Category?        @relation(fields: [categoryId], references: [id])
+  name        String
+  slug        String
   description String?
-  active Boolean @default(true)
-  variants ProductVariant[]
-  images ProductImage[]
-  cartItems CartItem[]
-  wishlists WishlistItem[]
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  active      Boolean          @default(true)
+  variants    ProductVariant[]
+  images      ProductImage[]
+  cartItems   CartItem[]
+  wishlists   WishlistItem[]
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+
   @@unique([storeId, slug])
   @@index([categoryId, active])
   @@map("products")
 }
 
 model ProductVariant {
-  id String @id @default(uuid()) @db.Uuid
-  productId String @db.Uuid
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  storeId String @db.Uuid
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  sku String
-  attributes Json @default("{}")
-  price Decimal @db.Decimal(12, 2)
-  inventory Inventory?
-  cartItems CartItem[]
-  orderItems OrderItem[]
+  id           String                 @id @default(uuid()) @db.Uuid
+  productId    String                 @db.Uuid
+  product      Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  storeId      String                 @db.Uuid
+  store        Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  sku          String
+  attributes   Json                   @default("{}")
+  price        Decimal                @db.Decimal(12, 2)
+  inventory    Inventory?
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
   reservations InventoryReservation[]
-  movements InventoryMovement[]
+  movements    InventoryMovement[]
+
   @@unique([storeId, sku])
   @@index([productId])
   @@map("product_variants")
 }
 
 model ProductImage {
-  id String @id @default(uuid()) @db.Uuid
-  productId String @db.Uuid
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  url String
+  id               String  @id @default(uuid()) @db.Uuid
+  productId        String  @db.Uuid
+  product          Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url              String
   instagramMediaId String?
-  storageKey String?
-  position Int @default(0)
+  storageKey       String?
+  position         Int     @default(0)
+
   @@index([productId, position])
   @@map("product_images")
 }
 
 model Inventory {
-  variantId String @id @db.Uuid
-  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
-  quantity Int @default(0)
-  reserved Int @default(0)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  variantId String         @id @db.Uuid
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  quantity  Int            @default(0)
+  reserved  Int            @default(0)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
+
   @@map("inventory")
 }
 
 model InventoryReservation {
-  id String @id @default(uuid()) @db.Uuid
-  variantId String @db.Uuid
-  variant ProductVariant @relation(fields: [variantId], references: [id])
-  quantity Int
-  status ReservationStatus @default(ACTIVE)
-  expiresAt DateTime @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  id        String            @id @default(uuid()) @db.Uuid
+  variantId String            @db.Uuid
+  variant   ProductVariant    @relation(fields: [variantId], references: [id])
+  quantity  Int
+  status    ReservationStatus @default(ACTIVE)
+  expiresAt DateTime          @db.Timestamptz(3)
+  createdAt DateTime          @default(now()) @db.Timestamptz(3)
+
   @@index([variantId, status, expiresAt])
   @@map("inventory_reservations")
 }
 
 model InventoryMovement {
-  id String @id @default(uuid()) @db.Uuid
-  variantId String @db.Uuid
-  variant ProductVariant @relation(fields: [variantId], references: [id])
-  quantity Int
-  reason String
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  id        String         @id @default(uuid()) @db.Uuid
+  variantId String         @db.Uuid
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+  quantity  Int
+  reason    String
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+
   @@index([variantId, createdAt])
   @@map("inventory_movements")
 }
 
 model Cart {
-  id String @id @default(uuid()) @db.Uuid
-  userId String? @db.Uuid
-  user User? @relation(fields: [userId], references: [id])
-  items CartItem[]
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String?    @db.Uuid
+  user      User?      @relation(fields: [userId], references: [id])
+  items     CartItem[]
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
+
   @@map("carts")
 }
 
 model CartItem {
-  id String @id @default(uuid()) @db.Uuid
-  cartId String @db.Uuid
-  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  productId String @db.Uuid
-  product Product @relation(fields: [productId], references: [id])
-  variantId String @db.Uuid
-  variant ProductVariant @relation(fields: [variantId], references: [id])
-  quantity Int
+  id        String         @id @default(uuid()) @db.Uuid
+  cartId    String         @db.Uuid
+  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String         @db.Uuid
+  product   Product        @relation(fields: [productId], references: [id])
+  variantId String         @db.Uuid
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+  quantity  Int
+
   @@unique([cartId, variantId])
   @@map("cart_items")
 }
 
 model Wishlist {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items WishlistItem[]
+  id     String         @id @default(uuid()) @db.Uuid
+  userId String         @db.Uuid
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items  WishlistItem[]
+
   @@map("wishlists")
 }
 
 model WishlistItem {
-  id String @id @default(uuid()) @db.Uuid
-  wishlistId String @db.Uuid
-  wishlist Wishlist @relation(fields: [wishlistId], references: [id], onDelete: Cascade)
-  productId String @db.Uuid
-  product Product @relation(fields: [productId], references: [id])
+  id         String   @id @default(uuid()) @db.Uuid
+  wishlistId String   @db.Uuid
+  wishlist   Wishlist @relation(fields: [wishlistId], references: [id], onDelete: Cascade)
+  productId  String   @db.Uuid
+  product    Product  @relation(fields: [productId], references: [id])
+
   @@unique([wishlistId, productId])
   @@map("wishlist_items")
 }
 
 model Order {
-  id String @id @default(uuid()) @db.Uuid
-  customerId String? @db.Uuid
-  customer User? @relation(fields: [customerId], references: [id])
-  status OrderStatus @default(PENDING)
-  currency String @default("PKR")
-  total Decimal @db.Decimal(12, 2)
+  id           String        @id @default(uuid()) @db.Uuid
+  customerId   String?       @db.Uuid
+  customer     User?         @relation(fields: [customerId], references: [id])
+  status       OrderStatus   @default(PENDING)
+  currency     String        @default("PKR")
+  total        Decimal       @db.Decimal(12, 2)
   sellerOrders SellerOrder[]
-  items OrderItem[]
-  payments Payment[]
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  items        OrderItem[]
+  payments     Payment[]
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+
   @@map("orders")
 }
 
 model SellerOrder {
-  id String @id @default(uuid()) @db.Uuid
-  orderId String @db.Uuid
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  storeId String @db.Uuid
-  status OrderStatus @default(PENDING)
+  id       String      @id @default(uuid()) @db.Uuid
+  orderId  String      @db.Uuid
+  order    Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  storeId  String      @db.Uuid
+  status   OrderStatus @default(PENDING)
   shipment Shipment?
+
   @@index([storeId, status])
   @@map("seller_orders")
 }
 
 model OrderItem {
-  id String @id @default(uuid()) @db.Uuid
-  orderId String @db.Uuid
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  variantId String @db.Uuid
-  variant ProductVariant @relation(fields: [variantId], references: [id])
-  productNameSnapshot String
-  skuSnapshot String
-  variantSnapshot Json
-  purchasePriceSnapshot Decimal @db.Decimal(12, 2)
-  quantity Int
+  id                    String         @id @default(uuid()) @db.Uuid
+  orderId               String         @db.Uuid
+  order                 Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId             String         @db.Uuid
+  variant               ProductVariant @relation(fields: [variantId], references: [id])
+  productNameSnapshot   String
+  skuSnapshot           String
+  variantSnapshot       Json
+  purchasePriceSnapshot Decimal        @db.Decimal(12, 2)
+  quantity              Int
+
   @@map("order_items")
 }
 
 model Payment {
-  id String @id @default(uuid()) @db.Uuid
-  orderId String @db.Uuid
-  order Order @relation(fields: [orderId], references: [id])
-  status PaymentStatus @default(PENDING)
-  amount Decimal @db.Decimal(12, 2)
-  provider String
+  id           String               @id @default(uuid()) @db.Uuid
+  orderId      String               @db.Uuid
+  order        Order                @relation(fields: [orderId], references: [id])
+  status       PaymentStatus        @default(PENDING)
+  amount       Decimal              @db.Decimal(12, 2)
+  provider     String
   transactions PaymentTransaction[]
-  refunds Refund[]
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  refunds      Refund[]
+  createdAt    DateTime             @default(now()) @db.Timestamptz(3)
+
   @@map("payments")
 }
 
 model PaymentTransaction {
-  id String @id @default(uuid()) @db.Uuid
-  paymentId String @db.Uuid
-  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  id                String   @id @default(uuid()) @db.Uuid
+  paymentId         String   @db.Uuid
+  payment           Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   providerReference String?
-  status String
-  rawPayload Json?
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  status            String
+  rawPayload        Json?
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+
   @@index([providerReference])
   @@map("payment_transactions")
 }
 
 model Refund {
-  id String @id @default(uuid()) @db.Uuid
-  paymentId String @db.Uuid
-  payment Payment @relation(fields: [paymentId], references: [id])
-  amount Decimal @db.Decimal(12, 2)
-  reason String?
-  status String
+  id        String   @id @default(uuid()) @db.Uuid
+  paymentId String   @db.Uuid
+  payment   Payment  @relation(fields: [paymentId], references: [id])
+  amount    Decimal  @db.Decimal(12, 2)
+  reason    String?
+  status    String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+
   @@map("refunds")
 }
 
 model Commission {
-  id String @id @default(uuid()) @db.Uuid
-  sellerOrderId String @db.Uuid
-  amount Decimal @db.Decimal(12, 2)
-  status String
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  id            String   @id @default(uuid()) @db.Uuid
+  sellerOrderId String   @db.Uuid
+  amount        Decimal  @db.Decimal(12, 2)
+  status        String
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
   @@map("commissions")
 }
 
 model Settlement {
-  id String @id @default(uuid()) @db.Uuid
-  sellerId String @db.Uuid
-  amount Decimal @db.Decimal(12, 2)
-  status String
+  id        String   @id @default(uuid()) @db.Uuid
+  sellerId  String   @db.Uuid
+  amount    Decimal  @db.Decimal(12, 2)
+  status    String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+
   @@map("settlements")
 }
 
 model SellerLedger {
-  id String @id @default(uuid()) @db.Uuid
-  sellerId String @db.Uuid
-  amount Decimal @db.Decimal(12, 2)
-  entryType String
+  id          String   @id @default(uuid()) @db.Uuid
+  sellerId    String   @db.Uuid
+  amount      Decimal  @db.Decimal(12, 2)
+  entryType   String
   referenceId String?
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
   @@index([sellerId, createdAt])
   @@map("seller_ledger")
 }
 
 model Shipment {
-  id String @id @default(uuid()) @db.Uuid
-  sellerOrderId String @unique @db.Uuid
-  sellerOrder SellerOrder @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
-  carrier String?
+  id             String          @id @default(uuid()) @db.Uuid
+  sellerOrderId  String          @unique @db.Uuid
+  sellerOrder    SellerOrder     @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+  carrier        String?
   trackingNumber String?
-  status String @default("PENDING")
-  events ShipmentEvent[]
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  status         String          @default("PENDING")
+  events         ShipmentEvent[]
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
   @@map("shipments")
 }
 
 model ShipmentEvent {
-  id String @id @default(uuid()) @db.Uuid
-  shipmentId String @db.Uuid
-  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
-  status String
-  details Json?
+  id         String   @id @default(uuid()) @db.Uuid
+  shipmentId String   @db.Uuid
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  status     String
+  details    Json?
   occurredAt DateTime @db.Timestamptz(3)
+
   @@map("shipment_events")
 }
 
 model Notification {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
-  title String
-  body String
-  readAt DateTime? @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  title     String
+  body      String
+  readAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
   @@index([userId, createdAt])
   @@map("notifications")
 }
 
 model NotificationPreference {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @unique @db.Uuid
+  id           String  @id @default(uuid()) @db.Uuid
+  userId       String  @unique @db.Uuid
   emailEnabled Boolean @default(true)
-  pushEnabled Boolean @default(false)
+  pushEnabled  Boolean @default(false)
+
   @@map("notification_preferences")
 }
 
 model EmailDeliveryLog {
-  id String @id @default(uuid()) @db.Uuid
-  recipient String
-  template String
-  status String
+  id                String   @id @default(uuid()) @db.Uuid
+  recipient         String
+  template          String
+  status            String
   providerReference String?
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+
   @@map("email_delivery_logs")
 }
 
 model OutboxEvent {
-  id String @id @default(uuid()) @db.Uuid
-  type String
-  payload Json
+  id          String    @id @default(uuid()) @db.Uuid
+  type        String
+  payload     Json
   publishedAt DateTime? @db.Timestamptz(3)
-  attempts Int @default(0)
-  availableAt DateTime @default(now()) @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now()) @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
   @@index([publishedAt, availableAt])
   @@map("outbox_events")
 }
 
 model Review {
-  id String @id @default(uuid()) @db.Uuid
-  productId String @db.Uuid
-  userId String @db.Uuid
-  rating Int
-  body String?
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @db.Uuid
+  userId    String   @db.Uuid
+  rating    Int
+  body      String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+
   @@unique([productId, userId])
   @@map("reviews")
 }
 
 model Coupon {
-  id String @id @default(uuid()) @db.Uuid
-  code String @unique
-  active Boolean @default(true)
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique
+  active    Boolean   @default(true)
   expiresAt DateTime? @db.Timestamptz(3)
+
   @@map("coupons")
 }
 
 model AuditLog {
-  id String @id @default(uuid()) @db.Uuid
-  actorId String? @db.Uuid
-  action String
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
   entityType String
-  entityId String?
-  metadata Json?
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
   @@index([actorId, createdAt])
   @@map("audit_logs")
+}
+
+/// ---------------------------------------------------------------------------
+/// Storefront configuration
+///
+/// Theme and homepage configuration are kept apart from store data and from
+/// commerce data. Switching a theme rewrites configuration only; it never
+/// touches products, variants, inventory or orders.
+/// ---------------------------------------------------------------------------
+
+enum StorefrontThemePreset {
+  MINIMAL_LUXURY
+  FASHION_EDITORIAL
+  STREETWEAR_BOLD
+  MODERN_COLORFUL
+  CLEAN_TECH
+}
+
+/// Approved font combinations. DEFAULT is the marketplace-wide typography and
+/// is what every store gets unless the seller deliberately changes it.
+enum StorefrontFontPreset {
+  DEFAULT
+  GROTESK
+  EDITORIAL_SERIF
+  TECH_MONO
+}
+
+/// One row per store. `draft*` is what the seller edits and previews;
+/// `published*` is what customers see. They are separate columns so a draft is
+/// never visible before the seller publishes it.
+model StorefrontConfig {
+  id        String @id @default(uuid()) @db.Uuid
+  storeId   String @unique @db.Uuid
+  store     Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  /// Validated against `storefrontThemeSchema` in @marketplace/validation.
+  draftTheme        Json
+  /// Validated against `storefrontHomepageSchema`.
+  draftHomepage     Json
+  publishedTheme    Json?
+  publishedHomepage Json?
+
+  publishedAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@map("storefront_configs")
+}
+
+/// ---------------------------------------------------------------------------
+/// Seller onboarding
+/// ---------------------------------------------------------------------------
+
+enum SellerOnboardingStep {
+  BUSINESS
+  BRAND
+  CATALOGUE
+  REVIEW
+  COMPLETE
+}
+
+/// Lets a seller leave onboarding and come back to the same place. Holds only
+/// the answers given so far; nothing here is authoritative once the store and
+/// its products exist.
+model SellerOnboardingProgress {
+  id              String        @id @default(uuid()) @db.Uuid
+  sellerProfileId String        @unique @db.Uuid
+  sellerProfile   SellerProfile @relation(fields: [sellerProfileId], references: [id], onDelete: Cascade)
+
+  step        SellerOnboardingStep @default(BUSINESS)
+  /// Partially completed answers, validated per step before being stored.
+  data        Json                 @default("{}")
+  completedAt DateTime?            @db.Timestamptz(3)
+  createdAt   DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime             @updatedAt @db.Timestamptz(3)
+
+  @@map("seller_onboarding_progress")
+}
+
+/// ---------------------------------------------------------------------------
+/// Admin-assisted onboarding and temporary delegated access
+/// ---------------------------------------------------------------------------
+
+enum AssistanceRequestStatus {
+  REQUESTED
+  ACKNOWLEDGED
+  AWAITING_ACCESS
+  IN_PROGRESS
+  AWAITING_SELLER_REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+/// A seller asking the platform team to set the store up for them. The seller
+/// remains the owner of the account and the store throughout.
+model SellerAssistanceRequest {
+  id              String        @id @default(uuid()) @db.Uuid
+  sellerProfileId String        @db.Uuid
+  sellerProfile   SellerProfile @relation(fields: [sellerProfileId], references: [id], onDelete: Cascade)
+  storeId         String?       @db.Uuid
+  store           Store?        @relation(fields: [storeId], references: [id], onDelete: SetNull)
+
+  status         AssistanceRequestStatus @default(REQUESTED)
+  /// What the seller said they need help with.
+  note           String?                 @db.Text
+  /// The admin who picked the request up.
+  assignedAdminId String?                @db.Uuid
+  assignedAdmin   User?                  @relation("AssistanceAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+
+  grants      DelegatedAccessGrant[]
+  completedAt DateTime?              @db.Timestamptz(3)
+  createdAt   DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime               @updatedAt @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([sellerProfileId])
+  @@map("seller_assistance_requests")
+}
+
+/// Capabilities a seller can delegate. Deliberately narrow: there is no
+/// permission here for credentials, payouts, settlements, customer records or
+/// anything else listed as off limits in the access policy.
+enum DelegatedPermission {
+  STORE_PROFILE_EDIT
+  STORE_BRANDING_EDIT
+  STORE_THEME_MANAGE
+  STORE_HOMEPAGE_MANAGE
+  PRODUCT_CREATE
+  PRODUCT_EDIT
+  PRODUCT_IMAGE_MANAGE
+  CATALOGUE_MANAGE
+}
+
+enum DelegatedAccessStatus {
+  REQUESTED
+  GRANTED
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+/// A time-boxed, permission-scoped grant from one seller to one admin.
+///
+/// This is not impersonation: the admin acts as themselves, every protected
+/// operation re-checks `grantedPermissions` server-side, and every action is
+/// written to the audit log with the admin's own id.
+model DelegatedAccessGrant {
+  id              String        @id @default(uuid()) @db.Uuid
+  sellerProfileId String        @db.Uuid
+  sellerProfile   SellerProfile @relation(fields: [sellerProfileId], references: [id], onDelete: Cascade)
+  adminId         String        @db.Uuid
+  admin           User          @relation("DelegatedAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+
+  assistanceRequestId String?                  @db.Uuid
+  assistanceRequest   SellerAssistanceRequest? @relation(fields: [assistanceRequestId], references: [id], onDelete: SetNull)
+
+  requestedPermissions DelegatedPermission[]
+  /// Empty until the seller approves. Never wider than the requested set.
+  grantedPermissions   DelegatedPermission[]
+
+  status    DelegatedAccessStatus @default(REQUESTED)
+  /// Why the admin is asking, shown to the seller before they approve.
+  reason    String?               @db.Text
+  grantedAt DateTime?             @db.Timestamptz(3)
+  /// Hard stop. Checked on every request; a past expiry is never usable.
+  expiresAt DateTime?             @db.Timestamptz(3)
+  revokedAt DateTime?             @db.Timestamptz(3)
+  createdAt DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime              @updatedAt @db.Timestamptz(3)
+
+  @@index([sellerProfileId, status])
+  @@index([adminId, status])
+  @@map("delegated_access_grants")
 }

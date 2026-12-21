@@ -1,0 +1,185 @@
+"use client";
+
+import type { PublicStore } from "@marketplace/types";
+import { Button, InstagramGlyph, cn, toast } from "@marketplace/ui";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check, Copy, Heart, MapPin } from "lucide-react";
+import Image from "next/image";
+import { useState } from "react";
+import { pluralize } from "../../lib/format";
+import { useWishlist } from "../../lib/state/wishlist";
+import { StoreHeading } from "./storefront-shell";
+
+/**
+ * Storefront masthead.
+ *
+ * The cover crossfades when it changes, which matters in the seller's live
+ * preview — swapping a cover image should feel like a dissolve, not a flash.
+ */
+export function StorefrontHeader({ store }: { store: PublicStore }) {
+  const { hasStore, toggleStore, ready } = useWishlist();
+  const [copied, setCopied] = useState(false);
+  const saved = ready && hasStore(store.username);
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/store/${store.username}`,
+      );
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Couldn't copy the link", {
+        description: "Your browser blocked clipboard access.",
+      });
+    }
+  }
+
+  return (
+    <header>
+      {/* Cover ---------------------------------------------------- */}
+      <div
+        className="relative w-full overflow-hidden bg-[var(--store-surface)]"
+        style={{ aspectRatio: "var(--store-cover-aspect)" }}
+      >
+        <AnimatePresence initial={false} mode="popLayout">
+          {store.coverImageUrl ? (
+            <motion.div
+              key={store.coverImageUrl}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
+              className="absolute inset-0"
+            >
+              <Image
+                src={store.coverImageUrl}
+                alt=""
+                fill
+                priority
+                sizes="100vw"
+                className="object-cover"
+              />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+
+      {/* Identity ------------------------------------------------- */}
+      <div className="page-shell">
+        <div className="-mt-12 flex flex-col gap-5 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex items-end gap-4">
+            <div
+              className={cn(
+                "relative h-24 w-24 shrink-0 overflow-hidden border-4 sm:h-28 sm:w-28",
+                "border-[var(--store-bg)] bg-[var(--store-surface)]",
+                "rounded-[var(--store-radius)]",
+                "motion-safe:transition-[border-radius,border-color] motion-safe:duration-400",
+              )}
+            >
+              <AnimatePresence initial={false} mode="popLayout">
+                {store.logoUrl ? (
+                  <motion.div
+                    key={store.logoUrl}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.3 }}
+                    className="absolute inset-0"
+                  >
+                    <Image
+                      src={store.logoUrl}
+                      alt=""
+                      fill
+                      sizes="112px"
+                      className="object-cover"
+                    />
+                  </motion.div>
+                ) : (
+                  <span className="grid h-full place-items-center text-xl font-medium">
+                    {store.name.slice(0, 2).toUpperCase()}
+                  </span>
+                )}
+              </AnimatePresence>
+            </div>
+
+            <div className="pb-1">
+              <StoreHeading as="h1">{store.name}</StoreHeading>
+              <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--store-muted)]">
+                <span>@{store.username}</span>
+                {store.city ? (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    {store.city}
+                  </span>
+                ) : null}
+                <span className="tabular-nums">
+                  {pluralize(store.productCount, "product")}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pb-1">
+            {store.instagramUsername ? (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="border-[var(--store-border)] bg-transparent text-[var(--store-fg)] hover:bg-[var(--store-surface)]"
+              >
+                <a
+                  href={`https://instagram.com/${store.instagramUsername}`}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  <InstagramGlyph className="h-4 w-4" />
+                  {store.instagramUsername}
+                </a>
+              </Button>
+            ) : null}
+
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={saved}
+              onClick={() => {
+                const added = toggleStore(store.username);
+                toast.success(added ? "Store saved" : "Store removed", {
+                  description: store.name,
+                });
+              }}
+              className="border-[var(--store-border)] bg-transparent text-[var(--store-fg)] hover:bg-[var(--store-surface)]"
+            >
+              <Heart
+                className={cn("h-4 w-4", saved && "fill-current")}
+                aria-hidden="true"
+              />
+              {saved ? "Saved" : "Save store"}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Copy storefront link"
+              onClick={copyLink}
+              className="border-[var(--store-border)] bg-transparent text-[var(--store-fg)] hover:bg-[var(--store-surface)]"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {store.bio ? (
+          <p className="mt-6 max-w-2xl text-sm leading-relaxed text-[var(--store-muted)] text-pretty sm:text-base">
+            {store.bio}
+          </p>
+        ) : null}
+      </div>
+    </header>
+  );
+}
