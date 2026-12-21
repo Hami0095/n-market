@@ -1,5 +1,10 @@
 # Contributing
 
+Before your first change, read [`docs/memory-map.md`](docs/memory-map.md). It
+maps the repository and states the invariants this codebase will not bend on.
+If you are working with an AI coding agent, point it at
+[`AGENTS.md`](AGENTS.md).
+
 ## Branching
 
 - `main`: stable, releasable code.
