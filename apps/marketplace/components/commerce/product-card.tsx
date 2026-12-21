@@ -1,7 +1,14 @@
 "use client";
 
 import type { ProductCard as ProductCardData } from "@marketplace/types";
-import { Badge, cn } from "@marketplace/ui";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Badge,
+  cn,
+  initialsFrom,
+} from "@marketplace/ui";
 import Image from "next/image";
 import Link from "next/link";
 import { discountPercent, formatMoney } from "../../lib/format";
@@ -16,10 +23,9 @@ const BADGE_LABEL: Record<NonNullable<ProductCardData["badge"]>, string> = {
 /**
  * Product card.
  *
- * The whole card is one link. The image scales inside a clipped frame on
- * hover, which is a transform rather than a size change, so the grid never
- * reflows. On touch devices the wishlist control stays visible, since there is
- * no hover to reveal it.
+ * The image links to the product page. The seller handle row below the image
+ * links to the store page — the two are separate interactive elements so a
+ * tap on the handle never navigates to the product.
  */
 export function ProductCard({
   product,
@@ -37,6 +43,7 @@ export function ProductCard({
 
   return (
     <article className={cn("group relative", className)}>
+      {/* ---- image → product page ---- */}
       <Link
         href={`/product/${product.slug}`}
         className="block focus-visible:outline-none"
@@ -85,30 +92,55 @@ export function ProductCard({
             </div>
           ) : null}
         </div>
+      </Link>
 
-        <div className="mt-3 flex flex-col gap-1">
-          {showStore ? (
-            <span className="text-overline font-medium uppercase tracking-[0.14em] text-neutral-400">
-              {product.store.name}
+      {/* ---- seller handle → store page ---- */}
+      {showStore ? (
+        <Link
+          href={`/store/${product.store.username}`}
+          className="mt-3 flex items-center gap-2 group/seller"
+        >
+          <Avatar size="xs" shape="circle">
+            {product.store.logoUrl ? (
+              <AvatarImage
+                src={product.store.logoUrl}
+                alt={product.store.name}
+              />
+            ) : null}
+            <AvatarFallback>
+              {initialsFrom(product.store.name)}
+            </AvatarFallback>
+          </Avatar>
+          <span className="text-xs font-medium text-neutral-500 transition-colors group-hover/seller:text-ink">
+            @{product.store.username}
+          </span>
+        </Link>
+      ) : null}
+
+      {/* ---- product name + price → product page ---- */}
+      <Link
+        href={`/product/${product.slug}`}
+        className={cn(
+          "flex flex-col gap-1 focus-visible:outline-none",
+          showStore ? "mt-1.5" : "mt-3",
+        )}
+      >
+        <h3 className="line-clamp-2 text-sm font-medium leading-snug text-ink">
+          {product.name}
+        </h3>
+        <div className="flex items-baseline gap-2">
+          <span className="text-sm font-medium tabular-nums">
+            {formatMoney(product.price)}
+          </span>
+          {product.compareAtPrice ? (
+            <span className="text-xs text-neutral-400 line-through tabular-nums">
+              {formatMoney(product.compareAtPrice)}
             </span>
           ) : null}
-          <h3 className="line-clamp-2 text-sm font-medium leading-snug text-ink">
-            {product.name}
-          </h3>
-          <div className="flex items-baseline gap-2">
-            <span className="text-sm font-medium tabular-nums">
-              {formatMoney(product.price)}
-            </span>
-            {product.compareAtPrice ? (
-              <span className="text-xs text-neutral-400 line-through tabular-nums">
-                {formatMoney(product.compareAtPrice)}
-              </span>
-            ) : null}
-          </div>
         </div>
       </Link>
 
-      {/* Sits above the card link so it can be pressed without navigating. */}
+      {/* Sits above the image so it can be pressed without navigating. */}
       <WishlistButton
         productId={product.id}
         productName={product.name}
