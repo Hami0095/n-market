@@ -9,7 +9,8 @@
     "./commerce": "./src/commerce.ts",
     "./storefront": "./src/storefront.ts",
     "./catalogue": "./src/catalogue.ts",
-    "./storefront-defaults": "./src/storefront-defaults.ts"
+    "./storefront-defaults": "./src/storefront-defaults.ts",
+    "./content": "./src/content.ts"
   },
   "dependencies": {
     "zod": "^3.24.1",

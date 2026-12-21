@@ -15,3 +15,4 @@ export * as ordersApi from "./orders";
 export * as customersApi from "./customers";
 export * as paymentsApi from "./payments";
 export * as instagramApi from "./instagram";
+export * as contentApi from "./content";

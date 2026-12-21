@@ -140,15 +140,50 @@ another seller's customers out, and must never be relied on to.
 
 ### Instagram
 
+Implemented, over the Instagram API with Instagram Login.
+
 | Method | Path                    | Returns                                                                                                                                        |
 | ------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/instagram/connection` | `InstagramConnection`.                                                                                                                         |
-| POST   | `/instagram/connect`    | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser.                                                     |
-| GET    | `/instagram/posts`      | `InstagramPost[]`. Captions only: a post carries no reliable price, stock or variants, and those fields are deliberately absent from the type. |
-| POST   | `/instagram/import`     | Creates drafts the seller must confirm before publishing.                                                                                      |
+| GET    | `/instagram/connection` | `InstagramConnection`. Reports `NOT_CONNECTED` with a reason when the server has no Meta credentials — never a fabricated connection.          |
+| POST   | `/instagram/connect`    | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser. Not delegable: only the seller may grant access.    |
+| GET    | `/instagram/callback`   | Meta's redirect target. Unauthenticated by necessity; the server-minted `state` proves which store the redirect belongs to. Redirects back.    |
+| DELETE | `/instagram/connection` | `{ success: true }`. Curated content stays — disconnecting must not silently empty a live profile.                                             |
+| POST   | `/instagram/sync`       | `InstagramSyncResult`. Pulls recent posts into the content library as **pending**; a sync never publishes anything to a storefront.            |
+| GET    | `/instagram/posts`      | `InstagramPost[]`. Captions and pictures only: a post carries no reliable price, stock or variants, and those fields are absent from the type. |
+| POST   | `/instagram/import`     | Creates drafts from Instagram media ids. The seller supplies price and stock before anything can be published.                                 |
 
-Access tokens stay on the server. The frontend never receives, stores or logs
-one.
+Access tokens stay on the server. They are encrypted at rest with
+`CREDENTIAL_ENCRYPTION_KEY` (AES-256-GCM), and the frontend never receives,
+stores or logs one. With no key configured the API refuses to connect an
+account rather than storing a token in plaintext.
+
+Media is **mirrored**, not linked. Instagram's CDN URLs are signed and carry an
+expiry, so a stored `scontent…cdninstagram.com` link is a picture that breaks
+within days. Every synced image is copied into our own storage and the stored
+`url` is always ours.
+
+### Store content
+
+The seller's content library — the posts on their public profile. Content is
+not catalogue: a post holds pictures and words and links to products the seller
+has tagged. Prices are read from those products at request time and never
+copied onto a post.
+
+| Method | Path                           | Returns                                                                                                       |
+| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| GET    | `/seller/content`              | `StoreContentLibrary` — posts plus counts, including how many visible posts have nothing tagged.              |
+| GET    | `/seller/content/:id`          | `StoreContentPost`.                                                                                           |
+| PATCH  | `/seller/content/:id`          | Headline, caption and visibility. Clearing the caption falls back to Instagram's own wording, not to nothing. |
+| PUT    | `/seller/content/:id/products` | Replaces the tagged set, in order. An id from another store is rejected, never silently dropped.              |
+| POST   | `/seller/content/visibility`   | `{ updated }` — bulk show or hide.                                                                            |
+| POST   | `/seller/content/order`        | `{ updated }` — the manual order of the profile grid.                                                         |
+| POST   | `/seller/content/drafts`       | Turns posts into unpublished drafts. Requires `PRODUCT_CREATE`, because it writes to the catalogue.           |
+| DELETE | `/seller/content/:id`          | 204. Mirrored files are left in place: a product image or an order snapshot may point at the same file.       |
+| GET    | `/stores/:username/content`    | `PublicContentPost[]`. Visible posts only, and only tags for products that are actually purchasable.          |
+
+Seller endpoints accept `onBehalfOf` under a `STORE_CONTENT_MANAGE` grant.
+Connecting and disconnecting Instagram deliberately do not — handing over
+credentials is the seller's own act.
 
 ### Administration
 

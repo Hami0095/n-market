@@ -2,7 +2,10 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
-import type { ImageStorageProvider } from "./image-storage.interface";
+import type {
+  ImageNamespace,
+  ImageStorageProvider,
+} from "./image-storage.interface";
 
 const extensions: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -11,14 +14,23 @@ const extensions: Record<string, string> = {
 };
 const maxImageBytes = 5 * 1024 * 1024;
 
+/** Mirrors `ImageNamespace`, as a value the key regex can be built from. */
+const namespaces = ["store-logos", "store-content"] as const;
+
 @Injectable()
 export class LocalImageStorageProvider implements ImageStorageProvider {
   private readonly root = resolve(process.cwd(), "uploads");
 
-  async upload(ownerId: string, bytes: Uint8Array, contentType: string) {
+  async upload(
+    ownerId: string,
+    bytes: Uint8Array,
+    contentType: string,
+    namespace: ImageNamespace = "store-logos",
+  ) {
     const extension = extensions[contentType];
     if (
       !/^[0-9a-f-]{36}$/i.test(ownerId) ||
+      !namespaces.includes(namespace) ||
       !extension ||
       bytes.length === 0 ||
       bytes.length > maxImageBytes ||
@@ -27,7 +39,7 @@ export class LocalImageStorageProvider implements ImageStorageProvider {
       throw new BadRequestException("Choose a valid PNG, JPEG, or WebP image.");
     }
 
-    const key = `store-logos/${ownerId}/${randomUUID()}.${extension}`;
+    const key = `${namespace}/${ownerId}/${randomUUID()}.${extension}`;
     const destination = resolve(this.root, ...key.split("/"));
     if (!destination.startsWith(`${this.root}${sep}`)) {
       throw new BadRequestException("Invalid image path.");
@@ -38,9 +50,11 @@ export class LocalImageStorageProvider implements ImageStorageProvider {
   }
 
   getPublicUrl(key: string) {
-    if (
-      !/^store-logos\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(key)
-    ) {
+    const pattern = new RegExp(
+      `^(?:${namespaces.join("|")})/[0-9a-f-]{36}/[0-9a-f-]{36}\\.(?:jpg|png|webp)$`,
+      "i",
+    );
+    if (!pattern.test(key)) {
       throw new BadRequestException("Invalid image key.");
     }
     const baseUrl =

@@ -69,6 +69,7 @@ const REQUESTABLE: DelegatedPermission[] = [
   "PRODUCT_EDIT",
   "PRODUCT_IMAGE_MANAGE",
   "CATALOGUE_MANAGE",
+  "STORE_CONTENT_MANAGE",
 ];
 
 export default function AssistancePage() {

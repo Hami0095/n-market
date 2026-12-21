@@ -92,3 +92,6 @@ export type AuthResult = {
 export * from "./commerce";
 
 export * from "./storefront";
+
+/* Store content library and Instagram sync contracts. */
+export * from "./content";

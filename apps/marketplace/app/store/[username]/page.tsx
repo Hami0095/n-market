@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { ProductCard, StorefrontConfig } from "@marketplace/types";
+import type {
+  ProductCard,
+  PublicContentPost,
+  StorefrontConfig,
+} from "@marketplace/types";
 import {
   StoreFooter,
   StoreHeader,
@@ -11,10 +15,11 @@ import {
   type StorefrontProduct,
 } from "@marketplace/ui";
 import { StorefrontCatalogue } from "../../../components/storefront/storefront-catalogue";
+import { StorefrontContent } from "../../../components/storefront/storefront-content";
 import { StorefrontHeader } from "../../../components/storefront/storefront-header";
 import { StorefrontInfo } from "../../../components/storefront/storefront-info";
 import { StorefrontShell } from "../../../components/storefront/storefront-shell";
-import { settled, storesApi } from "../../../lib/api";
+import { contentApi, settled, storesApi } from "../../../lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -78,13 +83,20 @@ export default async function StorefrontPage({ params }: PageProps) {
     notFound();
   }
 
-  const [products, published] = await Promise.all([
+  const [products, published, content] = await Promise.all([
     settled(
       storesApi.listStoreProducts(username),
       [] as ProductCard[],
       `products for @${username}`,
     ),
     storesApi.getPublishedStorefront(username),
+    // Content is a section, not the page: if it cannot be read the storefront
+    // still renders its catalogue rather than failing.
+    settled(
+      contentApi.listStoreContent(username),
+      [] as PublicContentPost[],
+      `content for @${username}`,
+    ),
   ]);
 
   if (published) {
@@ -93,6 +105,7 @@ export default async function StorefrontPage({ params }: PageProps) {
         config={published}
         store={store}
         products={products}
+        content={content}
       />
     );
   }
@@ -108,6 +121,7 @@ export default async function StorefrontPage({ params }: PageProps) {
           paddingTop: "var(--store-section-gap)",
         }}
       >
+        <StorefrontContent posts={content} storeName={store.name} />
         <StorefrontCatalogue
           products={products}
           categories={store.categories}
@@ -123,10 +137,12 @@ function PublishedStorefront({
   config,
   store,
   products,
+  content,
 }: {
   config: StorefrontConfig;
   store: Awaited<ReturnType<typeof storesApi.getStore>>;
   products: ProductCard[];
+  content: PublicContentPost[];
 }) {
   const { theme, homepage } = config;
   const cards = products.map(toStorefrontProduct);
@@ -182,6 +198,12 @@ function PublishedStorefront({
           />
         ))}
       </div>
+
+      {content.length > 0 ? (
+        <StoreContainer preset={theme.preset} className="mt-12">
+          <StorefrontContent posts={content} storeName={store.name} />
+        </StoreContainer>
+      ) : null}
 
       <StoreContainer preset={theme.preset} className="mt-12">
         <StorefrontInfo store={store} />

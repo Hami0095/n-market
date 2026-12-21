@@ -1,10 +1,18 @@
-import type { ImageStorageProvider } from "./image-storage.interface";
+import type {
+  ImageNamespace,
+  ImageStorageProvider,
+} from "./image-storage.interface";
 
 export class MockImageStorageProvider implements ImageStorageProvider {
-  async upload(ownerId: string, bytes: Uint8Array, contentType: string) {
+  async upload(
+    ownerId: string,
+    bytes: Uint8Array,
+    contentType: string,
+    namespace: ImageNamespace = "store-logos",
+  ) {
     if (!ownerId || bytes.length === 0 || !contentType)
       throw new Error("Invalid local upload");
-    return { key: `mock/${ownerId}/${Date.now()}` };
+    return { key: `mock/${namespace}/${ownerId}/${Date.now()}` };
   }
 
   getPublicUrl(key: string) {

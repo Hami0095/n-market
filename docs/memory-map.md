@@ -42,6 +42,8 @@ monolith. PostgreSQL is authoritative; Redis is cache and jobs only.
 | Call an endpoint from the frontend        | `docs/api/frontend-endpoints.md`                                                      | the app's `lib/api/<domain>.ts`                             |
 | Change a shared type or schema            | `CONTRIBUTING.md` → Parallel development                                              | `packages/types`, `packages/validation`, and every consumer |
 | Change how a storefront looks             | `docs/architecture/frontend-architecture.md` → Storefront theme engine                | `packages/ui/src/storefront/`                               |
+| Refresh the seller-portal experience      | `docs/workflows/seller-portal-creator-experience.md`                                  | `apps/seller-portal/`                                       |
+| Touch Instagram or store content          | `docs/architecture/integration-architecture.md` → Instagram                           | `modules/instagram/`, `modules/content/`                    |
 | Touch delegated admin access              | this file → Invariants, and `apps/api/src/modules/delegation/`                        | `delegation/`, `storefront/`, never the UI alone            |
 | Understand a business flow                | `docs/workflows/`                                                                     | —                                                           |
 | Understand why something is the way it is | `docs/decisions/`                                                                     | —                                                           |
@@ -60,7 +62,8 @@ takes effect immediately with no re-login. `RolesGuard` enforces `@Roles(...)`.
 **Selling** — `sellers` (profile and store), `onboarding` (resumable progress),
 `storefront` (theme and homepage configuration), `catalog` (products, variants,
 per-variant price and stock), `categories`, `stores` (public reads),
-`instagram`.
+`instagram` (connection, OAuth and post sync), `content` (the content library
+behind a seller's public profile).
 
 **Assisted setup** — `assistance` (requests from sellers) and `delegation`
 (temporary, seller-approved admin access). `delegation/store-access.service.ts`
@@ -127,6 +130,9 @@ their shop.
 
 - Instagram access tokens and payment secrets never appear in frontend code or
   in logs. The browser receives an authorization URL, never a token.
+- Instagram tokens are encrypted at rest (AES-256-GCM,
+  `CREDENTIAL_ENCRYPTION_KEY`). With no key, the API refuses to connect an
+  account rather than storing one in plaintext.
 
 ### Honesty
 
@@ -136,6 +142,11 @@ their shop.
 - Sample data is development scaffolding only: enabled by
   `NEXT_PUBLIC_ENABLE_MOCKS=true`, substituted only for a 404, a 501 or a
   network failure, and never for authentication, Instagram OAuth or payment.
+- There is no Instagram provider that fakes a connection. Without Meta
+  credentials every call fails with the reason, because a seller acting on a
+  false "connected" badge would curate a storefront nothing updates.
+- Importing Instagram posts never publishes anything. Synced posts land as
+  `PENDING`; what a customer sees changes only when the seller says so.
 
 ## Frontend conventions
 
@@ -190,3 +201,27 @@ permission to make a test pass.
 reading, which breaks the dev server with `Cannot find module './283.js'`. Stop
 the dev server before a full build, or build only the packages that are not
 being served.
+
+## Instagram and store content
+
+A seller who already sells on Instagram should not retype their work. They
+connect the account, their posts come across, and they choose what goes on
+their profile and what each post sells.
+
+- `modules/instagram` owns the connection: OAuth (single-use `state` rows, not
+  cookies), token encryption, refresh, and the sync that pulls posts in.
+- `modules/content` owns the library: visibility, captions, product tagging,
+  the public feed, and turning posts into unpublished drafts.
+- `apps/seller-portal/app/content` is the screen; `storefront-content.tsx` in
+  the marketplace is the customer-facing feed.
+
+Two things are easy to get wrong here.
+
+**Instagram CDN URLs expire.** They are signed and carry an `oe=` expiry, so a
+stored `scontent…cdninstagram.com` link is a picture that breaks within days.
+Every synced image is copied into our own storage; `StoreContentImage.url` is
+always ours.
+
+**Content is not catalogue.** A post holds pictures and words. It has no price
+and no stock, and the code must not invent them: a draft made from a post comes
+out unpublished, without a variant, for the seller to finish.
