@@ -5,9 +5,7 @@ import {
   Badge,
   Button,
   Card,
-  Dialog,
-  DialogContent,
-  DialogTrigger,
+  ConfirmDialog,
   Separator,
   StorefrontDesigner,
   toast,
@@ -155,50 +153,30 @@ export function BrandStudio({
             >
               Save draft
             </Button>
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button size="sm">Publish</Button>
-              </DialogTrigger>
-              <DialogContent
-                title="Publish your storefront?"
-                description="This replaces what customers currently see with the layout in your draft. You can keep editing afterwards — later changes stay private until you publish again."
-              >
-                <div className="mt-5 flex justify-end gap-2">
-                  <Button
-                    size="sm"
-                    loading={publish.isPending}
-                    loadingLabel="Publishing"
-                    onClick={() => publish.mutate()}
-                  >
-                    Publish
-                  </Button>
-                </div>
-              </DialogContent>
-            </Dialog>
+            <ConfirmDialog
+              trigger={<Button size="sm">Publish</Button>}
+              title="Publish your storefront?"
+              description="This replaces what customers currently see with the layout in your draft. You can keep editing afterwards — later changes stay private until you publish again."
+              confirmLabel="Publish"
+              pendingLabel="Publishing"
+              pending={publish.isPending}
+              onConfirm={() => publish.mutateAsync()}
+            />
             {state.published !== null ? (
-              <Dialog>
-                <DialogTrigger asChild>
+              <ConfirmDialog
+                trigger={
                   <Button size="sm" variant="ghost">
                     Discard draft
                   </Button>
-                </DialogTrigger>
-                <DialogContent
-                  title="Discard your draft?"
-                  description="Every unpublished change is thrown away and your draft goes back to the published version. This cannot be undone."
-                >
-                  <div className="mt-5 flex justify-end gap-2">
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      loading={discard.isPending}
-                      loadingLabel="Discarding"
-                      onClick={() => discard.mutate()}
-                    >
-                      Discard
-                    </Button>
-                  </div>
-                </DialogContent>
-              </Dialog>
+                }
+                title="Discard your draft?"
+                description="Every unpublished change is thrown away and your draft goes back to the published version. This cannot be undone."
+                confirmLabel="Discard"
+                pendingLabel="Discarding"
+                variant="danger"
+                pending={discard.isPending}
+                onConfirm={() => discard.mutateAsync()}
+              />
             ) : null}
           </div>
 

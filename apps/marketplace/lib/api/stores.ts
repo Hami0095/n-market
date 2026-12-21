@@ -2,6 +2,7 @@ import type {
   Paginated,
   ProductCard,
   PublicStore,
+  PublicStorefront,
   StoreCard,
   StorefrontConfig,
 } from "@marketplace/types";
@@ -19,44 +20,91 @@ import {
 /**
  * Storefront API.
  *
- * `GET /stores/:slug` EXISTS in apps/api today, but returns the narrower
- * `PublicStorefront` shape (name, slug, bio, logo, two colours, theme,
- * instagram, products). The richer `PublicStore` used by the storefront
- * experience — cover image, appearance presets, policies, delivery — is not
- * served yet. See `docs/api/frontend-endpoints.md`.
+ * `GET /stores/:slug` returns the narrower `PublicStorefront` API contract.
+ * Normalize it here so storefront pages can safely render fields that are not
+ * configured or exposed by the API yet.
  */
 
 const DETAIL = "GET /stores/:username";
 const LIST = "GET /stores";
 const STORE_PRODUCTS = "GET /stores/:username/products";
 
-export function getStore(username: string): Promise<PublicStore> {
+export type StorefrontDetails = Omit<PublicStore, "id" | "createdAt">;
+
+export function getStore(username: string): Promise<StorefrontDetails> {
   return withMockFallback(
     DETAIL,
-    () => api.request<PublicStore>(`/stores/${encodeURIComponent(username)}`),
+    () =>
+      api
+        .request<PublicStorefront>(`/stores/${encodeURIComponent(username)}`)
+        .then(toStorefrontDetails),
     () => {
       const store = findMockStore(username);
       if (!store) throw new NotImplementedError(DETAIL);
-      const products = mockProducts.filter(
-        (product) => product.store.username === username,
-      );
-      const categoryNames = new Set(
-        products.map((product) => product.categoryName).filter(Boolean),
-      );
-      return {
-        ...store,
-        productCount: products.length,
-        categories: mockCategories
-          .filter((category) => categoryNames.has(category.name))
-          .map((category) => ({
-            ...category,
-            productCount: products.filter(
-              (product) => product.categoryId === category.id,
-            ).length,
-          })),
-      };
+      return toMockStoreDetails(store);
     },
   );
+}
+
+function toStorefrontDetails(store: PublicStorefront): StorefrontDetails {
+  const products = Array.isArray(store.products) ? store.products : [];
+
+  return {
+    name: store.name,
+    username: store.slug,
+    bio: store.bio,
+    logoUrl: store.logoUrl,
+    coverImageUrl: null,
+    instagramUsername: store.instagramUsername,
+    appearance: {
+      theme:
+        store.theme === "BOLD"
+          ? "VIBRANT"
+          : store.theme === "CLASSIC"
+            ? "ARTISAN"
+            : "MINIMAL",
+      primaryColor: store.primaryColor,
+      secondaryColor: store.secondaryColor,
+      font: "SANS",
+      layout: "STANDARD",
+      productGridColumns: 3,
+    },
+    policies: { returns: null, shipping: null, exchange: null },
+    delivery: {
+      flatFee: null,
+      freeAbove: null,
+      estimatedDaysMin: null,
+      estimatedDaysMax: null,
+      cities: [],
+    },
+    contactEmail: null,
+    contactPhone: null,
+    city: null,
+    productCount: products.length,
+    categories: [],
+  };
+}
+
+function toMockStoreDetails(store: PublicStore): StorefrontDetails {
+  const products = mockProducts.filter(
+    (product) => product.store.username === store.username,
+  );
+  const categoryNames = new Set(
+    products.map((product) => product.categoryName).filter(Boolean),
+  );
+
+  return {
+    ...store,
+    productCount: products.length,
+    categories: mockCategories
+      .filter((category) => categoryNames.has(category.name))
+      .map((category) => ({
+        ...category,
+        productCount: products.filter(
+          (product) => product.categoryId === category.id,
+        ).length,
+      })),
+  };
 }
 
 export function listStores(

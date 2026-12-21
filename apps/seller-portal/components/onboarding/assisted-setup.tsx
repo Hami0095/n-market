@@ -5,9 +5,7 @@ import {
   Badge,
   Button,
   Card,
-  Dialog,
-  DialogContent,
-  DialogTrigger,
+  ConfirmDialog,
   Field,
   Separator,
   Textarea,
@@ -189,52 +187,32 @@ export function AssistedSetup() {
                 <Button size="sm" variant="outline" asChild>
                   <Link href="/settings/brand">Look at what they built</Link>
                 </Button>
-                <Dialog>
-                  <DialogTrigger asChild>
-                    <Button size="sm">Approve the setup</Button>
-                  </DialogTrigger>
-                  <DialogContent
-                    title="Approve this setup?"
-                    description="This confirms you are happy with what our team configured and closes the request. Your storefront still only goes live when you publish it yourself."
-                  >
-                    <div className="mt-5 flex justify-end">
-                      <Button
-                        size="sm"
-                        loading={approve.isPending}
-                        loadingLabel="Approving"
-                        onClick={() => approve.mutate(open.id)}
-                      >
-                        Approve
-                      </Button>
-                    </div>
-                  </DialogContent>
-                </Dialog>
+                <ConfirmDialog
+                  trigger={<Button size="sm">Approve the setup</Button>}
+                  title="Approve this setup?"
+                  description="This confirms you are happy with what our team configured and closes the request. Your storefront still only goes live when you publish it yourself."
+                  confirmLabel="Approve"
+                  pendingLabel="Approving"
+                  pending={approve.isPending}
+                  onConfirm={() => approve.mutateAsync(open.id)}
+                />
               </>
             ) : null}
 
-            <Dialog>
-              <DialogTrigger asChild>
+            <ConfirmDialog
+              trigger={
                 <Button size="sm" variant="ghost">
                   Cancel request
                 </Button>
-              </DialogTrigger>
-              <DialogContent
-                title="Cancel this request?"
-                description="Our team stops work on your store. Anything already configured stays, and any access you granted can still be withdrawn from Account access."
-              >
-                <div className="mt-5 flex justify-end">
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    loading={cancel.isPending}
-                    loadingLabel="Cancelling"
-                    onClick={() => cancel.mutate(open.id)}
-                  >
-                    Cancel request
-                  </Button>
-                </div>
-              </DialogContent>
-            </Dialog>
+              }
+              title="Cancel this request?"
+              description="Our team stops work on your store. Anything already configured stays, and any access you granted can still be withdrawn from Account access."
+              confirmLabel="Cancel request"
+              pendingLabel="Cancelling"
+              variant="danger"
+              pending={cancel.isPending}
+              onConfirm={() => cancel.mutateAsync(open.id)}
+            />
           </div>
         </div>
       ) : (
