@@ -26,6 +26,7 @@ import {
   type ContentVisibilityInput,
 } from "@marketplace/validation/content";
 import { AccessTokenGuard } from "../../common/auth/access-token.guard";
+import { OptionalAccessTokenGuard } from "../../common/auth/optional-access-token.guard";
 import type { AuthenticatedUser } from "../../common/auth/auth.types";
 import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { ZodValidationPipe } from "../../common/validation/zod-validation.pipe";
@@ -210,6 +211,40 @@ export class PublicContentController {
     const requested = Number.parseInt(limit ?? "", 10);
     return this.content.publicFeed(
       username,
+      Number.isFinite(requested) ? requested : 24,
+    );
+  }
+
+  /** One post, for its own shareable page. */
+  @Get(":username/content/:postId")
+  async post(
+    @Param("username") username: string,
+    @Param("postId", ParseUUIDPipe) postId: string,
+  ) {
+    return this.content.publicPost(username, postId);
+  }
+}
+
+/**
+ * The buyer-facing content feed, across every creator.
+ *
+ * Behind the optional guard: a signed-out visitor gets the plain recent feed,
+ * and a signed-in one gets their followed creators first. Nothing private is
+ * served here, so identifying the caller only changes the order.
+ */
+@Controller("content")
+export class ContentFeedController {
+  constructor(private readonly content: ContentService) {}
+
+  @Get("feed")
+  @UseGuards(OptionalAccessTokenGuard)
+  async feed(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Query("limit") limit?: string,
+  ) {
+    const requested = Number.parseInt(limit ?? "", 10);
+    return this.content.discoveryFeed(
+      user?.userId ?? null,
       Number.isFinite(requested) ? requested : 24,
     );
   }

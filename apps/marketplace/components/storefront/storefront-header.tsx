@@ -4,6 +4,7 @@ import { Button, InstagramGlyph, cn, toast } from "@marketplace/ui";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, Heart, MapPin } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { pluralize } from "../../lib/format";
 import type { StorefrontDetails } from "../../lib/api/stores";
@@ -114,7 +115,12 @@ export function StorefrontHeader({
             <div className="pb-1">
               <StoreHeading as="h1">{store.name}</StoreHeading>
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--store-muted)]">
-                <span>@{store.username}</span>
+                <Link
+                  href={`/creator/${store.username}`}
+                  className="underline decoration-current/30 underline-offset-2 hover:decoration-current"
+                >
+                  @{store.username}
+                </Link>
                 {store.city ? (
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="h-3.5 w-3.5" aria-hidden="true" />

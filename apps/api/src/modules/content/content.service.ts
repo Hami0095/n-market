@@ -12,6 +12,8 @@ import type {
   ContentVisibilityInput,
 } from "@marketplace/validation/content";
 import type {
+  ContentFeed,
+  FeedContentPost,
   Money,
   PublicContentPost,
   StoreContentLibrary,
@@ -19,6 +21,10 @@ import type {
   StoreContentProductTag,
 } from "@marketplace/types";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
+
+const feedInclude = {
+  store: { select: { name: true, slug: true, logoUrl: true } },
+} satisfies Prisma.StoreContentPostInclude;
 
 const postInclude = {
   images: { orderBy: { position: "asc" } },
@@ -46,6 +52,10 @@ const postInclude = {
 
 type PostRow = Prisma.StoreContentPostGetPayload<{
   include: typeof postInclude;
+}>;
+
+type FeedRow = Prisma.StoreContentPostGetPayload<{
+  include: typeof postInclude & typeof feedInclude;
 }>;
 
 /**
@@ -337,21 +347,118 @@ export class ContentService {
       include: postInclude,
     });
 
-    return posts.map((post) => {
-      const view = toSellerView(post);
-      return {
-        id: view.id,
-        headline: view.headline,
-        caption: view.caption ?? view.sourceCaption,
-        permalink: view.permalink,
-        postedAt: view.postedAt,
-        images: view.images,
-        productTags: view.productTags.filter((tag) => tag.purchasable),
-      };
+    return posts.map((post) => toPublicView(post));
+  }
+
+  /**
+   * The buyer-facing feed, across every creator.
+   *
+   * Posts from creators the buyer follows come first. That is the whole point
+   * of following on this platform — without it, following is a number and a
+   * list and nothing else.
+   *
+   * It is a preference, not a filter: once the followed posts run out the feed
+   * continues with everyone else's, so a buyer who follows two sellers still
+   * has something to scroll. The response says whether the order means
+   * anything, so the UI can label it instead of silently reordering.
+   */
+  async discoveryFeed(
+    viewerUserId: string | null,
+    limit: number,
+  ): Promise<ContentFeed> {
+    const take = Math.min(Math.max(limit, 1), 60);
+
+    const followedStoreIds = viewerUserId
+      ? (
+          await this.prisma.storeFollower.findMany({
+            where: { userId: viewerUserId },
+            select: { storeId: true },
+          })
+        ).map((row) => row.storeId)
+      : [];
+
+    const visible = {
+      status: StoreContentStatus.VISIBLE,
+      store: { active: true },
+    };
+    const include = { ...postInclude, ...feedInclude };
+
+    // Two reads rather than one ordered by a computed column: Prisma cannot
+    // order by "is this store followed", and faking it with raw SQL would put
+    // the feed's rules somewhere the type checker cannot see them.
+    const followed =
+      followedStoreIds.length > 0
+        ? await this.prisma.storeContentPost.findMany({
+            where: { ...visible, storeId: { in: followedStoreIds } },
+            orderBy: { postedAt: "desc" },
+            take,
+            include,
+          })
+        : [];
+
+    const rest =
+      followed.length < take
+        ? await this.prisma.storeContentPost.findMany({
+            where:
+              followedStoreIds.length > 0
+                ? { ...visible, storeId: { notIn: followedStoreIds } }
+                : visible,
+            orderBy: { postedAt: "desc" },
+            take: take - followed.length,
+            include,
+          })
+        : [];
+
+    const posts = [
+      ...followed.map((post) => this.toFeedView(post, true)),
+      ...rest.map((post) => this.toFeedView(post, false)),
+    ];
+
+    return {
+      posts,
+      // Only true when following actually changed the order. A buyer who
+      // follows nobody is shown the plain recent feed and told as much.
+      personalised: followed.length > 0,
+      fromFollowed: followed.length,
+    };
+  }
+
+  /**
+   * One visible post, for its own page.
+   *
+   * A pending or hidden post is a 404 here, not an empty page: a link to a
+   * post the seller has taken down should behave like a link to something that
+   * is not there, because that is what it is.
+   */
+  async publicPost(
+    storeSlug: string,
+    postId: string,
+  ): Promise<PublicContentPost> {
+    const post = await this.prisma.storeContentPost.findFirst({
+      where: {
+        id: postId,
+        status: StoreContentStatus.VISIBLE,
+        store: { slug: storeSlug, active: true },
+      },
+      include: postInclude,
     });
+    if (!post) throw new NotFoundException("That post is not available.");
+    return toPublicView(post);
   }
 
   /* ---------------------------------------------------------------- */
+
+  private toFeedView(post: FeedRow, followed: boolean): FeedContentPost {
+    return {
+      ...toPublicView(post),
+      creator: {
+        name: post.store.name,
+        username: post.store.slug,
+        logoUrl: post.store.logoUrl,
+      },
+      followed,
+    };
+  }
 
   private async assertOwned(storeId: string, postId: string) {
     const post = await this.prisma.storeContentPost.findFirst({
@@ -379,6 +486,25 @@ export class ContentService {
     }
     return `${base}-${Date.now()}`;
   }
+}
+
+/**
+ * The customer-facing shape.
+ *
+ * One function, used by both the feed and the single-post read, so a tag
+ * filtered out of one can never slip through the other.
+ */
+function toPublicView(post: PostRow): PublicContentPost {
+  const view = toSellerView(post);
+  return {
+    id: view.id,
+    headline: view.headline,
+    caption: view.caption ?? view.sourceCaption,
+    permalink: view.permalink,
+    postedAt: view.postedAt,
+    images: view.images,
+    productTags: view.productTags.filter((tag) => tag.purchasable),
+  };
 }
 
 function toSellerView(post: PostRow): StoreContentPost {

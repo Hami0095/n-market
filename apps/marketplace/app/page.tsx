@@ -1,6 +1,7 @@
 import { Button, InstagramGlyph, Reveal, StaggerItem } from "@marketplace/ui";
 import { ArrowRight, Store, Truck } from "lucide-react";
 import Link from "next/link";
+import { ContentFeed } from "../components/creator/content-feed";
 import { CategoryCard } from "../components/marketing/category-card";
 import { Hero } from "../components/marketing/hero";
 import { ProductGrid } from "../components/marketing/product-grid";
@@ -32,6 +33,17 @@ export default async function HomePage() {
   return (
     <>
       <Hero collage={trending.slice(0, 5)} stores={newStores} />
+
+      {/* Feed ---------------------------------------------------------- */}
+      <section className="page-shell mt-20 sm:mt-24">
+        <SectionHeader
+          overline="From our sellers"
+          title="Latest posts"
+          description="What sellers are showing right now. Creators you follow come first."
+          href="/feed"
+        />
+        <ContentFeed className="mt-8" limit={8} />
+      </section>
 
       {/* Trending ------------------------------------------------------ */}
       {trending.length > 0 ? (

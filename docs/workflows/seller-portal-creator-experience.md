@@ -109,6 +109,29 @@ the device.
 store identity on the overview, next to the publication badge and the storefront
 link. A count, and nothing else.
 
+**The creator profile — `/creator/<handle>`.** The seller read identity-first,
+separate from their shop: avatar, name, handle, bio, three counted figures
+(posts, followers, products), Follow, and a link to the shop. Then their posts,
+then "Shop their pieces" from their catalogue, then a row of other sellers. The
+handle on the storefront links here, and so does every row on the customer's
+following list — someone followed a person's work, so that is what the row
+should open.
+
+Each post has its own page at `/creator/<handle>/posts/<id>`. That is why this
+grid links instead of opening a lightbox like the storefront's: a post needs a
+URL a seller can send to a customer and a page a search engine can read. A post
+the seller has since hidden is a 404 there, not an empty shell.
+
+**What following is actually for — the feed.** `/feed`, and a section on the
+home page, show posts from across the marketplace with followed creators first.
+This is the reason following exists here; without it, it would be a number and a
+list. It is a preference, not a filter: once the followed posts run out the feed
+carries on with everyone else's. Each tile from a followed creator is marked
+"Following", and the feed states how many came from them, so a buyer can see why
+the order is what it is instead of being reordered silently. A signed-out
+visitor, or one who follows nobody, gets the plain recent feed and is told it is
+not personalised.
+
 ### How the guardrails above are met
 
 - No engagement metrics are shown anywhere, and nothing Instagram reports about
@@ -136,14 +159,20 @@ link. A count, and nothing else.
   photos.
 - **A follower list, or any growth series, in the portal.** A seller cannot act
   on either, and the overview is deliberately not an analytics dashboard.
+- **"Suggested creators".** Zalando's reference page has one; this platform
+  ranks nothing and knows nothing about a buyer's taste, so the equivalent row
+  is ordered by join date and labelled "Other sellers". Calling it a suggestion
+  would claim an intelligence that does not exist.
+- **A cover image on the creator profile.** `Store` holds no cover, and a
+  decorative placeholder band would be platform chrome pretending to be the
+  seller's own art direction.
 
 ### Still not built
 
-- A public creator profile distinct from the storefront. Following works; a
-  separate `/creator/<id>` surface does not exist, and the storefront is
-  currently where a seller's identity and content live.
-- A feed across the stores a customer follows. `/account/following` lists the
-  stores and how much content each has, but there is no combined timeline.
 - Notifying a follower when a seller posts. Nothing in the UI promises it.
+- Comments, likes or any other engagement on a post. None are recorded, so
+  none are shown.
+- A wardrobe or collection area a seller curates by hand. "Shop their pieces"
+  is their published catalogue in catalogue order, not a curated edit.
 - Publishing _to_ Instagram. That needs content-publishing permissions and a
   Meta app review, and nothing in the portal implies it is available.

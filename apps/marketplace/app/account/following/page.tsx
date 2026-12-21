@@ -87,7 +87,7 @@ export default function FollowingPage() {
                 className="flex flex-wrap items-center gap-4 rounded-lg border border-neutral-200 bg-surface p-4"
               >
                 <Link
-                  href={`/store/${store.username}`}
+                  href={`/creator/${store.username}`}
                   className="relative h-14 w-14 shrink-0 overflow-hidden rounded-md bg-neutral-100"
                 >
                   {store.logoUrl ? (
@@ -107,7 +107,7 @@ export default function FollowingPage() {
 
                 <div className="min-w-0 flex-1">
                   <Link
-                    href={`/store/${store.username}`}
+                    href={`/creator/${store.username}`}
                     className="text-sm font-medium hover:underline"
                   >
                     {store.name}

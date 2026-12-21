@@ -194,21 +194,54 @@ not catalogue: a post holds pictures and words and links to products the seller
 has tagged. Prices are read from those products at request time and never
 copied onto a post.
 
-| Method | Path                           | Returns                                                                                                       |
-| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| GET    | `/seller/content`              | `StoreContentLibrary` — posts plus counts, including how many visible posts have nothing tagged.              |
-| GET    | `/seller/content/:id`          | `StoreContentPost`.                                                                                           |
-| PATCH  | `/seller/content/:id`          | Headline, caption and visibility. Clearing the caption falls back to Instagram's own wording, not to nothing. |
-| PUT    | `/seller/content/:id/products` | Replaces the tagged set, in order. An id from another store is rejected, never silently dropped.              |
-| POST   | `/seller/content/visibility`   | `{ updated }` — bulk show or hide.                                                                            |
-| POST   | `/seller/content/order`        | `{ updated }` — the manual order of the profile grid.                                                         |
-| POST   | `/seller/content/drafts`       | Turns posts into unpublished drafts. Requires `PRODUCT_CREATE`, because it writes to the catalogue.           |
-| DELETE | `/seller/content/:id`          | 204. Mirrored files are left in place: a product image or an order snapshot may point at the same file.       |
-| GET    | `/stores/:username/content`    | `PublicContentPost[]`. Visible posts only, and only tags for products that are actually purchasable.          |
+| Method | Path                                | Returns                                                                                                       |
+| ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| GET    | `/seller/content`                   | `StoreContentLibrary` — posts plus counts, including how many visible posts have nothing tagged.              |
+| GET    | `/seller/content/:id`               | `StoreContentPost`.                                                                                           |
+| PATCH  | `/seller/content/:id`               | Headline, caption and visibility. Clearing the caption falls back to Instagram's own wording, not to nothing. |
+| PUT    | `/seller/content/:id/products`      | Replaces the tagged set, in order. An id from another store is rejected, never silently dropped.              |
+| POST   | `/seller/content/visibility`        | `{ updated }` — bulk show or hide.                                                                            |
+| POST   | `/seller/content/order`             | `{ updated }` — the manual order of the profile grid.                                                         |
+| POST   | `/seller/content/drafts`            | Turns posts into unpublished drafts. Requires `PRODUCT_CREATE`, because it writes to the catalogue.           |
+| DELETE | `/seller/content/:id`               | 204. Mirrored files are left in place: a product image or an order snapshot may point at the same file.       |
+| GET    | `/stores/:username/content`         | `PublicContentPost[]`. Visible posts only, and only tags for products that are actually purchasable.          |
+| GET    | `/stores/:username/content/:postId` | One `PublicContentPost`, for its own shareable page. A hidden post is a 404, not an empty shell.              |
+| GET    | `/content/feed`                     | `ContentFeed` across every creator. **Optional auth** — see below.                                            |
 
 Seller endpoints accept `onBehalfOf` under a `STORE_CONTENT_MANAGE` grant.
 Connecting and disconnecting Instagram deliberately do not — handing over
 credentials is the seller's own act.
+
+`/content/feed` sits behind `OptionalAccessTokenGuard`: it identifies the caller
+when it can and serves everyone. A signed-in buyer gets the creators they follow
+first; a signed-out one gets the plain recent feed. Nothing private is behind
+that guard — knowing who is asking only changes the **order**.
+
+It is a preference, not a filter. Once the followed posts run out the feed
+continues with everyone else's, so a buyer who follows two sellers still has
+something to scroll. `personalised` says whether the order means anything at
+all, so the UI can label it rather than reordering silently, and each post
+carries `followed` so a buyer can see why it is where it is.
+
+### Creators
+
+A seller read identity-first. The storefront answers "what can I buy here?";
+these answer "who is this, and what have they made?".
+
+| Method | Path                  | Returns                                                                                                      |
+| ------ | --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| GET    | `/creators`           | `CreatorSummary[]`; query: `limit` (max 24), `exclude`. Creators who actually have posts, newest first.      |
+| GET    | `/creators/:username` | `CreatorProfile` — identity plus three counted figures: posts on the profile, followers, published products. |
+
+Both are public and unauthenticated. Whether the viewer follows a creator comes
+from the follow endpoints, so a signed-out visitor is never asked to
+authenticate to read a public page.
+
+There is deliberately no view count, like count or engagement rate in
+`CreatorProfile`. This platform records none of them, so no field exists that
+could be filled with a plausible number. `/creators` is ordered by join date,
+not by a score — nothing here is ranked or personalised, and the UI calls it
+"Other sellers", never "Suggested for you".
 
 ### Administration
 

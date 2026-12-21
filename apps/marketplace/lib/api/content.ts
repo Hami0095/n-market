@@ -1,4 +1,4 @@
-import type { PublicContentPost } from "@marketplace/types";
+import type { ContentFeed, PublicContentPost } from "@marketplace/types";
 import { api, queryString, withMockFallback } from "./client";
 import { mockStoreContent } from "../mock/content";
 
@@ -21,4 +21,17 @@ export function listStoreContent(
       ),
     () => mockStoreContent(username),
   );
+}
+
+/**
+ * The buyer-facing feed, across every creator.
+ *
+ * Posts from creators the buyer follows come first — that is what following
+ * does on this platform. The response says whether the order actually means
+ * anything, so the UI can label it rather than silently reordering.
+ *
+ * No fallback. An invented feed would be an invented set of sellers.
+ */
+export function getFeed(limit = 24): Promise<ContentFeed> {
+  return api.request<ContentFeed>(`/content/feed${queryString({ limit })}`);
 }

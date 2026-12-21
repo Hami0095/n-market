@@ -61,6 +61,21 @@ function tagRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function feedRow(overrides: Record<string, unknown> = {}) {
+  const { store, ...rest } = overrides as {
+    store?: Record<string, unknown>;
+  };
+  return {
+    ...postRow(rest),
+    store: {
+      name: "Sana Threadworks",
+      slug: "sanathreadworks",
+      logoUrl: null,
+      ...(store ?? {}),
+    },
+  };
+}
+
 describe("ContentService", () => {
   it("reads a tagged product's price from the product, as a from-price", async () => {
     const prisma = {
@@ -187,6 +202,88 @@ describe("ContentService", () => {
         where: { storeId: "store-1", status: "VISIBLE" },
       }),
     );
+  });
+
+  it("puts followed creators' posts first, and keeps the rest behind them", async () => {
+    const findMany = jest
+      .fn()
+      // First call: the followed stores' posts.
+      .mockResolvedValueOnce([
+        feedRow({ id: "followed-1", store: { name: "Sana", slug: "sana" } }),
+      ])
+      // Second: everyone else's, filling the remainder.
+      .mockResolvedValueOnce([
+        feedRow({ id: "other-1", store: { name: "Meher", slug: "meher" } }),
+      ]);
+    const prisma = {
+      storeFollower: {
+        findMany: jest.fn().mockResolvedValue([{ storeId: "store-1" }]),
+      },
+      storeContentPost: { findMany },
+    } as unknown as PrismaService;
+
+    const feed = await new ContentService(prisma).discoveryFeed("user-1", 24);
+
+    expect(feed.posts.map((post) => post.id)).toEqual([
+      "followed-1",
+      "other-1",
+    ]);
+    expect(feed.posts[0]?.followed).toBe(true);
+    expect(feed.posts[1]?.followed).toBe(false);
+    expect(feed).toMatchObject({ personalised: true, fromFollowed: 1 });
+
+    // A preference, not a filter: the second read excludes the followed
+    // stores instead of restricting the feed to them.
+    expect(findMany.mock.calls[0][0].where.storeId).toEqual({
+      in: ["store-1"],
+    });
+    expect(findMany.mock.calls[1][0].where.storeId).toEqual({
+      notIn: ["store-1"],
+    });
+  });
+
+  it("serves a signed-out viewer the plain recent feed, and says it is not personalised", async () => {
+    const findMany = jest.fn().mockResolvedValue([feedRow()]);
+    const followerFindMany = jest.fn();
+    const prisma = {
+      storeFollower: { findMany: followerFindMany },
+      storeContentPost: { findMany },
+    } as unknown as PrismaService;
+
+    const feed = await new ContentService(prisma).discoveryFeed(null, 24);
+
+    expect(feed.personalised).toBe(false);
+    expect(feed.fromFollowed).toBe(0);
+    expect(feed.posts[0]?.followed).toBe(false);
+    // No viewer, so no reason to ask who they follow.
+    expect(followerFindMany).not.toHaveBeenCalled();
+    expect(findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a buyer who follows nobody that the order means nothing", async () => {
+    const prisma = {
+      storeFollower: { findMany: jest.fn().mockResolvedValue([]) },
+      storeContentPost: { findMany: jest.fn().mockResolvedValue([feedRow()]) },
+    } as unknown as PrismaService;
+
+    const feed = await new ContentService(prisma).discoveryFeed("user-1", 24);
+
+    expect(feed.personalised).toBe(false);
+  });
+
+  it("shows only posts from active stores in the feed", async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = {
+      storeFollower: { findMany: jest.fn().mockResolvedValue([]) },
+      storeContentPost: { findMany },
+    } as unknown as PrismaService;
+
+    await new ContentService(prisma).discoveryFeed(null, 24);
+
+    expect(findMany.mock.calls[0][0].where).toMatchObject({
+      status: "VISIBLE",
+      store: { active: true },
+    });
   });
 
   it("creates an unpublished draft with no price or stock invented for it", async () => {

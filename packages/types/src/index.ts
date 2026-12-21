@@ -89,6 +89,49 @@ export type AuthResult = {
 };
 
 /* ------------------------------------------------------------------ */
+/* Creator profiles                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A seller read identity-first.
+ *
+ * The storefront answers "what can I buy here?"; this answers "who is this, and
+ * what have they made?". Same seller, different question — which is why it is a
+ * separate shape rather than more fields on the storefront.
+ *
+ * Every count here is counted from rows that exist. There is deliberately no
+ * view count, no like count and no engagement rate: this platform does not
+ * record any of those, so no field can be filled with a plausible number.
+ */
+export type CreatorProfile = {
+  id: string;
+  name: string;
+  /** The public handle, and the identifier in the profile URL. */
+  username: string;
+  bio: string | null;
+  logoUrl: string | null;
+  instagramUsername: string | null;
+  /** The platform's own verification of the seller, not an Instagram badge. */
+  verified: boolean;
+  joinedAt: string;
+  followerCount: number;
+  /** Posts on the profile right now — not everything ever imported. */
+  postCount: number;
+  /** Published products only. */
+  productCount: number;
+};
+
+/** A creator in a row of other creators. */
+export type CreatorSummary = {
+  id: string;
+  name: string;
+  username: string;
+  logoUrl: string | null;
+  followerCount: number;
+  postCount: number;
+};
+
+/* ------------------------------------------------------------------ */
 /* Followers                                                           */
 /* ------------------------------------------------------------------ */
 

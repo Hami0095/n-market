@@ -63,7 +63,8 @@ takes effect immediately with no re-login. `RolesGuard` enforces `@Roles(...)`.
 `storefront` (theme and homepage configuration), `catalog` (products, variants,
 per-variant price and stock), `categories`, `stores` (public reads),
 `instagram` (connection, OAuth and post sync), `content` (the content library
-behind a seller's public profile), `follows` (customers following a store).
+and the buyer-facing feed), `creators` (the public, identity-first profile),
+`follows` (customers following a store).
 
 **Audience** — `follows`. The follower count is counted from the follow rows on
 every read, never cached. A seller sees a count and nothing else: no follower
@@ -157,6 +158,9 @@ their shop.
   photography.
 - Follower counts are counted, never cached and never invented. A store with no
   followers reports zero.
+- Nothing is ranked. The buyer's feed puts followed creators first and says so;
+  "Other sellers" is ordered by join date and is never labelled "Suggested for
+  you", because no recommendation exists to back that claim.
 
 ## Frontend conventions
 
@@ -240,3 +244,16 @@ out unpublished, without a variant, for the seller to finish.
 and are private to the device. Following is a `StoreFollower` row, account-level,
 and is what the seller's audience count is made of. Both exist on the storefront
 header, side by side, and they are labelled so a customer can tell them apart.
+
+**What following is for.** It orders the buyer's feed: `discoveryFeed` reads the
+followed store ids, takes those posts first, then fills the remainder from
+everyone else. A preference, not a filter — a buyer who follows two sellers still
+has a feed. `OptionalAccessTokenGuard` is what lets one public endpoint serve
+both a signed-in and a signed-out viewer; nothing private may sit behind it,
+because it lets everyone through by design.
+
+**Two surfaces per seller, on purpose.** `/store/<handle>` is the shop: theme,
+catalogue, commerce. `/creator/<handle>` is the person: avatar, bio, counts,
+follow, and their posts, each with its own page at
+`/creator/<handle>/posts/<id>` so a post has a URL worth sending. They
+cross-link; neither is a tab of the other.
