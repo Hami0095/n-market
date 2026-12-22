@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from "@nestjs/common";
 import { Role, StoreTheme, Prisma } from "@prisma/client";
 import type { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import type { ImageStorageProvider } from "../../infrastructure/providers/image-storage.interface";
@@ -19,6 +23,7 @@ describe("SellersService", () => {
     contactEmail: null,
     contactPhone: null,
     logoUrl: null,
+    coverImageUrl: null,
     primaryColor: "#171717",
     secondaryColor: "#f5f1eb",
     theme: StoreTheme.MINIMAL,
@@ -31,6 +36,30 @@ describe("SellersService", () => {
     upload: jest.fn(),
     getPublicUrl: jest.fn(),
   };
+
+  function uploadHarness() {
+    const upload = jest.fn().mockResolvedValue({ key: "ns/owner/file.jpg" });
+    const getPublicUrl = jest
+      .fn()
+      .mockReturnValue("https://cdn.test/image.jpg");
+    const update = jest.fn().mockResolvedValue(store);
+    const prisma = {
+      sellerProfile: {
+        findUnique: jest.fn().mockResolvedValue({ stores: [store] }),
+      },
+      store: { update },
+    } as unknown as PrismaService;
+    const service = new SellersService(
+      prisma,
+      { upload, getPublicUrl } as unknown as ImageStorageProvider,
+      storefront,
+    );
+    const file = {
+      buffer: Buffer.from("bytes"),
+      mimetype: "image/jpeg",
+    } as Express.Multer.File;
+    return { service, upload, update, file };
+  }
 
   it("creates a seller profile and store while granting the seller role", async () => {
     const transaction = {
@@ -109,5 +138,50 @@ describe("SellersService", () => {
       where: { userId: "different-user" },
       include: { stores: { orderBy: { createdAt: "asc" }, take: 1 } },
     });
+  });
+
+  // The two kinds must not be filed together, and each must write its own
+  // column: a cover landing in logoUrl would quietly replace the brand mark.
+  it("files a logo under store-logos and writes logoUrl", async () => {
+    const { service, upload, update, file } = uploadHarness();
+
+    await service.uploadLogo("user-id", file);
+
+    expect(upload).toHaveBeenCalledWith(
+      "user-id",
+      file.buffer,
+      "image/jpeg",
+      "store-logos",
+    );
+    expect(update).toHaveBeenCalledWith({
+      where: { id: "store-id" },
+      data: { logoUrl: "https://cdn.test/image.jpg" },
+    });
+  });
+
+  it("files a cover under store-covers and writes coverImageUrl", async () => {
+    const { service, upload, update, file } = uploadHarness();
+
+    await service.uploadCover("user-id", file);
+
+    expect(upload).toHaveBeenCalledWith(
+      "user-id",
+      file.buffer,
+      "image/jpeg",
+      "store-covers",
+    );
+    expect(update).toHaveBeenCalledWith({
+      where: { id: "store-id" },
+      data: { coverImageUrl: "https://cdn.test/image.jpg" },
+    });
+  });
+
+  it("refuses a cover upload that carries no file", async () => {
+    const { service, update } = uploadHarness();
+
+    await expect(service.uploadCover("user-id")).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(update).not.toHaveBeenCalled();
   });
 });

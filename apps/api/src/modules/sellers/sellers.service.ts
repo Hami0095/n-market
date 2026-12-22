@@ -168,19 +168,42 @@ export class SellersService {
   }
 
   async uploadLogo(userId: string, file?: Express.Multer.File) {
+    return this.uploadStoreImage(userId, "logo", file);
+  }
+
+  async uploadCover(userId: string, file?: Express.Multer.File) {
+    return this.uploadStoreImage(userId, "cover", file);
+  }
+
+  /**
+   * The logo and the cover differ only in where the bytes are filed and which
+   * column ends up holding the URL, so they share one path. The two are kept
+   * apart on disk: a cover is a wide banner and a logo a small square, and
+   * filing them together would make it impossible to tell later which is which.
+   */
+  private async uploadStoreImage(
+    userId: string,
+    kind: "logo" | "cover",
+    file?: Express.Multer.File,
+  ) {
     if (!file?.buffer) {
-      throw new BadRequestException("Choose a logo image to upload.");
+      throw new BadRequestException(
+        kind === "logo"
+          ? "Choose a logo image to upload."
+          : "Choose a cover image to upload.",
+      );
     }
     const store = await this.findOwnedStore(userId);
     const image = await this.imageStorage.upload(
       userId,
       file.buffer,
       file.mimetype,
+      kind === "logo" ? "store-logos" : "store-covers",
     );
-    const logoUrl = this.imageStorage.getPublicUrl(image.key);
+    const url = this.imageStorage.getPublicUrl(image.key);
     const updated = await this.prisma.store.update({
       where: { id: store.id },
-      data: { logoUrl },
+      data: kind === "logo" ? { logoUrl: url } : { coverImageUrl: url },
     });
     return { store: toSellerStore(updated) };
   }
@@ -204,6 +227,7 @@ function toSellerStore(store: {
   contactEmail: string | null;
   contactPhone: string | null;
   logoUrl: string | null;
+  coverImageUrl: string | null;
   primaryColor: string;
   secondaryColor: string;
   theme: "MINIMAL" | "CLASSIC" | "BOLD";
@@ -220,6 +244,7 @@ function toSellerStore(store: {
     contactEmail: store.contactEmail,
     contactPhone: store.contactPhone,
     logoUrl: store.logoUrl,
+    coverImageUrl: store.coverImageUrl,
     primaryColor: store.primaryColor,
     secondaryColor: store.secondaryColor,
     theme: store.theme,

@@ -57,8 +57,7 @@ function toStoreView(store: SellerStore): SellerStoreView {
     username: store.slug,
     bio: store.bio,
     logoUrl: store.logoUrl,
-    // Not persisted yet.
-    coverImageUrl: null,
+    coverImageUrl: store.coverImageUrl,
     instagramUsername: store.instagramUsername,
     appearance: {
       theme: THEME_FROM_API[store.theme],
@@ -189,8 +188,8 @@ export async function setPublished(
  * Uploads a store image.
  *
  * Sent as multipart form data so the file never passes through JSON, and the
- * server — not the browser — decides where it is stored. Only `logo` has an
- * endpoint; `cover` will fail until one exists.
+ * server — not the browser — decides where it is stored. Both `logo` and
+ * `cover` are real endpoints; the two kinds are filed separately on the server.
  */
 export async function uploadStoreImage(
   kind: "logo" | "cover",

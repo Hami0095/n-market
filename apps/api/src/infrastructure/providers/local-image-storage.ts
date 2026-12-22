@@ -15,7 +15,7 @@ const extensions: Record<string, string> = {
 const maxImageBytes = 5 * 1024 * 1024;
 
 /** Mirrors `ImageNamespace`, as a value the key regex can be built from. */
-const namespaces = ["store-logos", "store-content"] as const;
+const namespaces = ["store-logos", "store-covers", "store-content"] as const;
 
 @Injectable()
 export class LocalImageStorageProvider implements ImageStorageProvider {

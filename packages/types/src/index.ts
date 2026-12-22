@@ -21,6 +21,7 @@ export type SellerStore = {
   contactEmail: string | null;
   contactPhone: string | null;
   logoUrl: string | null;
+  coverImageUrl: string | null;
   primaryColor: string;
   secondaryColor: string;
   theme: StoreTheme;
