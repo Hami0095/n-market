@@ -241,12 +241,21 @@ and no stock, and the code must not invent them: a draft made from a post comes
 out unpublished, without a variant, for the seller to finish.
 
 **Following is not saving.** The wishlist's "saved stores" live in the browser
-and are private to the device. Following is a `StoreFollower` row, account-level,
-and is what the seller's audience count is made of. Both exist on the storefront
-header, side by side, and they are labelled so a customer can tell them apart.
+and are private to the device. Following is a `StoreFollow` row, account-level,
+and is what the seller's audience count is made of. Both exist on the creator
+page's header, side by side, labelled so a customer can tell them apart.
+
+**One follow table, after two were built.** `StoreFollower` here and
+`StoreFollow` on the catalogue branch modelled the same relationship. The
+second is the one kept; `20261222010000_drop_duplicate_store_followers` copies
+any rows across and drops the first, because the first had already been applied
+in a shared environment and an applied migration is not rewritten. The service
+that survived is the catalogue branch's, extended with the two reads its own
+surface did not need: the public follower count, and the seller's audience.
 
 **What following is for.** Ordering the buyer's feed by who they follow is
-another developer's branch, not this one. A working implementation is parked on
+another developer's branch, not this one — `followedStoreIds` on the surviving
+service is theirs to build on. A working implementation is parked on
 `backup/feed-follow-preference` in case it is needed as a patch.
 
 **One surface per seller.** The creator is the store — one `Store` row backs

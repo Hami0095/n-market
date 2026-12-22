@@ -75,12 +75,12 @@ model User {
   carts              Cart[]
   orders             Order[]
   wishlists          Wishlist[]
+  storeFollows       StoreFollow[]
   sellerProfile      SellerProfile?
   assignedAssistance SellerAssistanceRequest[] @relation("AssistanceAssignee")
   delegatedAccess    DelegatedAccessGrant[]    @relation("DelegatedAdmin")
   createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
-  follows            StoreFollower[]
 
   @@map("users")
 }
@@ -194,9 +194,9 @@ model Store {
   variants           ProductVariant[]
   storefrontConfig   StorefrontConfig?
   assistanceRequests SellerAssistanceRequest[]
+  followers          StoreFollow[]
   createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
-  followers          StoreFollower[]
 
   @@index([sellerId])
   @@map("stores")
@@ -212,6 +212,25 @@ enum InstagramAccountState {
   EXPIRED
   REVOKED
   ERROR
+}
+
+/// A customer following a seller.
+///
+/// Two of these were built in parallel. This one is kept and the other was
+/// removed, so one table stands behind following rather than two — see the
+/// migration that drops `store_followers`.
+model StoreFollow {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeId   String   @db.Uuid
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, storeId])
+  @@index([userId])
+  @@index([storeId])
+  @@map("store_follows")
 }
 
 model InstagramAccount {
@@ -406,17 +425,34 @@ model WishlistItem {
 }
 
 model Order {
-  id           String        @id @default(uuid()) @db.Uuid
-  customerId   String?       @db.Uuid
-  customer     User?         @relation(fields: [customerId], references: [id])
-  status       OrderStatus   @default(PENDING)
-  currency     String        @default("PKR")
-  total        Decimal       @db.Decimal(12, 2)
-  sellerOrders SellerOrder[]
-  items        OrderItem[]
-  payments     Payment[]
-  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  id                   String        @id @default(uuid()) @db.Uuid
+  customerId           String?       @db.Uuid
+  customer             User?         @relation(fields: [customerId], references: [id])
+  status               OrderStatus   @default(PENDING)
+  currency             String        @default("PKR")
+  reference            String?       @unique @db.VarChar(20)
+  paymentMethod        String        @default("COD")
+  total                Decimal       @db.Decimal(12, 2)
+  subtotal             Decimal       @default(0) @db.Decimal(12, 2)
+  deliveryFee          Decimal       @default(0) @db.Decimal(12, 2)
+  platformFee          Decimal       @default(0) @db.Decimal(12, 2)
+  discount             Decimal       @default(0) @db.Decimal(12, 2)
+  fullName             String?       @db.Text
+  phone                String?       @db.Text
+  email                String?       @db.Text
+  addressLine1         String?       @db.Text
+  addressLine2         String?       @db.Text
+  city                 String?       @db.Text
+  province             String?       @db.Text
+  postalCode           String?       @db.Text
+  deliveryInstructions String?       @db.Text
+  cancelledReason      String?       @db.Text
+  cancelledAt          DateTime?     @db.Timestamptz(3)
+  sellerOrders         SellerOrder[]
+  items                OrderItem[]
+  payments             Payment[]
+  createdAt            DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @db.Timestamptz(3)
 
   @@map("orders")
 }
@@ -914,26 +950,3 @@ model StoreContentProductTag {
 /// ---------------------------------------------------------------------------
 /// Followers
 /// ---------------------------------------------------------------------------
-
-/// One customer following one store.
-///
-/// A real relationship, not a metric. The follower count a storefront shows is
-/// `count(*)` over these rows — there is no cached total to drift, and nothing
-/// anywhere fabricates a number.
-///
-/// This is distinct from the wishlist's "saved stores", which lives in the
-/// browser and is private to the device. Following is account-level, visible
-/// to the seller as a count, and survives a new phone.
-model StoreFollower {
-  id      String @id @default(uuid()) @db.Uuid
-  storeId String @db.Uuid
-  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  userId  String @db.Uuid
-  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-
-  @@unique([storeId, userId])
-  @@index([userId, createdAt])
-  @@map("store_followers")
-}

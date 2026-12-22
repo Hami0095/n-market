@@ -98,10 +98,16 @@ they choose what goes on the profile and what each post sells.
 
 **Follow.** A Follow button sits with the seller's identity, beside their handle
 and counts, with the follower count next to it. It renders on both paths — the
-plain layout and the themed one. A signed-out visitor sees the public count and
-a button that sends them to sign in.
+plain layout and the themed one, and on every product card.
 
-**Customer — `/account/following`.** The stores they follow, newest first, each
+The button is the catalogue branch's, kept when two follow systems turned out to
+have been built in parallel. One gap came with it: it reads its state from an
+authenticated endpoint and renders nothing when that fails, so a **signed-out
+visitor sees no Follow button at all**. The public count is still readable
+without a session (`GET /stores/:slug/followers`, and the creator page's own
+count), so this is the button's behaviour rather than a missing endpoint.
+
+**Customer — `/me/following`.** The stores they follow, newest first, each
 with how many of that seller's posts are on their page right now. The page
 says plainly that this is account-level and separate from the stores saved on
 the device.

@@ -1,91 +1,83 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { StoreContentStatus } from "@prisma/client";
-import type {
-  FollowedStore,
-  StoreAudience,
-  StoreFollowState,
-} from "@marketplace/types";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
 
-/**
- * Following a store.
- *
- * A real relationship, kept as one row per customer per store. The follower
- * count is `count(*)` over those rows on every read: there is no cached total
- * to drift, and no code path that can report a number nobody produced.
- *
- * This is not the wishlist's "saved stores", which lives in the browser and is
- * private to one device. Following is account-level, counts toward what the
- * seller sees, and survives a new phone.
- */
 @Injectable()
 export class FollowsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * Follows a store.
-   *
-   * Idempotent: the unique pair means a double tap cannot produce two rows, so
-   * following twice is a success that changes nothing rather than an error the
-   * button has to explain.
-   */
-  async follow(username: string, userId: string): Promise<StoreFollowState> {
-    const store = await this.requireStore(username);
-    await this.prisma.storeFollower.upsert({
-      where: { storeId_userId: { storeId: store.id, userId } },
-      create: { storeId: store.id, userId },
+  async follow(
+    userId: string,
+    storeSlug: string,
+  ): Promise<{ following: true; followerCount: number }> {
+    const store = await this.requireStore(storeSlug);
+    await this.prisma.storeFollow.upsert({
+      where: { userId_storeId: { userId, storeId: store.id } },
+      create: { userId, storeId: store.id },
       update: {},
     });
-    return this.state(store.id, userId);
-  }
-
-  /** Unfollows. Also idempotent — not following is already the end state. */
-  async unfollow(username: string, userId: string): Promise<StoreFollowState> {
-    const store = await this.requireStore(username);
-    await this.prisma.storeFollower.deleteMany({
-      where: { storeId: store.id, userId },
+    const followerCount = await this.prisma.storeFollow.count({
+      where: { storeId: store.id },
     });
-    return this.state(store.id, userId);
+    return { following: true, followerCount };
   }
 
-  /** The signed-in customer's relationship with this store. */
-  async getState(username: string, userId: string): Promise<StoreFollowState> {
-    const store = await this.requireStore(username);
-    return this.state(store.id, userId);
+  async unfollow(
+    userId: string,
+    storeSlug: string,
+  ): Promise<{ following: false; followerCount: number }> {
+    const store = await this.requireStore(storeSlug);
+    await this.prisma.storeFollow.deleteMany({
+      where: { userId, storeId: store.id },
+    });
+    const followerCount = await this.prisma.storeFollow.count({
+      where: { storeId: store.id },
+    });
+    return { following: false, followerCount };
+  }
+
+  async getStatus(
+    userId: string,
+    storeSlug: string,
+  ): Promise<{ following: boolean; followerCount: number }> {
+    const store = await this.requireStore(storeSlug);
+    const [follow, followerCount] = await Promise.all([
+      this.prisma.storeFollow.findUnique({
+        where: { userId_storeId: { userId, storeId: store.id } },
+        select: { id: true },
+      }),
+      this.prisma.storeFollow.count({ where: { storeId: store.id } }),
+    ]);
+    return { following: !!follow, followerCount };
   }
 
   /**
-   * The public follower count.
+   * Stores the user follows, most recently followed first.
    *
-   * Separate from `getState` because a storefront is rendered for signed-out
-   * visitors too, and asking them to authenticate to see a public number would
-   * be absurd.
+   * Deactivated stores are left out: a customer's own list should not hold a
+   * shop they can no longer open.
+   *
+   * `followedAt` and `visibleContentCount` are here because the customer's
+   * following page shows both — when they followed, and how many of that
+   * seller's posts are on their page right now, which is the reason to come
+   * back.
    */
-  async getPublicCount(username: string): Promise<{ followerCount: number }> {
-    const store = await this.requireStore(username);
-    return {
-      followerCount: await this.prisma.storeFollower.count({
-        where: { storeId: store.id },
-      }),
-    };
-  }
-
-  /** Stores this customer follows, most recently followed first. */
-  async listFollowing(userId: string): Promise<FollowedStore[]> {
-    const rows = await this.prisma.storeFollower.findMany({
+  async listFollowing(userId: string) {
+    const follows = await this.prisma.storeFollow.findMany({
       where: { userId, store: { active: true } },
       orderBy: { createdAt: "desc" },
-      select: {
-        createdAt: true,
+      include: {
         store: {
           select: {
             id: true,
             name: true,
             slug: true,
-            logoUrl: true,
             bio: true,
+            logoUrl: true,
+            createdAt: true,
             _count: {
               select: {
+                products: { where: { active: true } },
                 contentPosts: { where: { status: StoreContentStatus.VISIBLE } },
               },
             },
@@ -93,55 +85,68 @@ export class FollowsService {
         },
       },
     });
-
-    return rows.map((row) => ({
-      id: row.store.id,
-      name: row.store.name,
-      username: row.store.slug,
-      logoUrl: row.store.logoUrl,
-      bio: row.store.bio,
-      followedAt: row.createdAt.toISOString(),
-      visibleContentCount: row.store._count.contentPosts,
+    return follows.map(({ store, createdAt }) => ({
+      id: store.id,
+      name: store.name,
+      username: store.slug,
+      bio: store.bio,
+      logoUrl: store.logoUrl,
+      coverImageUrl: null,
+      productCount: store._count.products,
+      city: null,
+      followedAt: createdAt.toISOString(),
+      visibleContentCount: store._count.contentPosts,
     }));
   }
 
-  /** What the seller sees about their own store: a count, and nothing else. */
-  async getAudience(storeId: string): Promise<StoreAudience> {
+  /**
+   * How many people follow a store, for anyone.
+   *
+   * Separate from `getStatus` because the count is public and the relationship
+   * is not: a creator page renders for signed-out visitors, and making someone
+   * authenticate to read a public number would be absurd. Always `count(*)` —
+   * there is no cached total to drift.
+   */
+  async getPublicCount(storeSlug: string): Promise<{ followerCount: number }> {
+    const store = await this.requireStore(storeSlug);
     return {
-      followerCount: await this.prisma.storeFollower.count({
+      followerCount: await this.prisma.storeFollow.count({
+        where: { storeId: store.id },
+      }),
+    };
+  }
+
+  /**
+   * What the seller sees about their own audience.
+   *
+   * A count, and nothing else. There is deliberately no follower list and no
+   * growth series: the portal is a working tool and a seller can act on
+   * neither.
+   */
+  async getAudience(storeId: string): Promise<{ followerCount: number }> {
+    return {
+      followerCount: await this.prisma.storeFollow.count({
         where: { storeId },
       }),
     };
   }
 
-  /* ---------------------------------------------------------------- */
-
-  private async state(
-    storeId: string,
-    userId: string,
-  ): Promise<StoreFollowState> {
-    const [followerCount, own] = await Promise.all([
-      this.prisma.storeFollower.count({ where: { storeId } }),
-      this.prisma.storeFollower.findUnique({
-        where: { storeId_userId: { storeId, userId } },
-        select: { id: true },
-      }),
-    ]);
-    return { following: own !== null, followerCount };
+  /** Product IDs from followed stores, newest first — used to surface them at the top of feeds. */
+  async followedStoreIds(userId: string): Promise<string[]> {
+    const follows = await this.prisma.storeFollow.findMany({
+      where: { userId },
+      select: { storeId: true },
+    });
+    return follows.map((f) => f.storeId);
   }
 
-  /**
-   * An inactive store cannot be followed.
-   *
-   * A seller who has taken their shop down should not keep gathering an
-   * audience behind a page nobody can reach.
-   */
-  private async requireStore(username: string) {
-    const store = await this.prisma.store.findFirst({
-      where: { slug: username, active: true },
-      select: { id: true },
+  private async requireStore(slug: string) {
+    const store = await this.prisma.store.findUnique({
+      where: { slug: slug.toLowerCase() },
+      select: { id: true, active: true },
     });
-    if (!store) throw new NotFoundException("Store not found.");
+    if (!store || !store.active)
+      throw new NotFoundException("Store not found.");
     return store;
   }
 }

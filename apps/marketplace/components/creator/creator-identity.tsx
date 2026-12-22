@@ -1,7 +1,7 @@
 import type { CreatorProfile } from "@marketplace/types";
 import { Button, InstagramGlyph } from "@marketplace/ui";
 import { BadgeCheck } from "lucide-react";
-import { FollowButton } from "../storefront/follow-button";
+import { FollowButton } from "../commerce/follow-button";
 
 /**
  * The creator's identity, in the seller's own theme.
@@ -43,11 +43,7 @@ export function CreatorIdentity({ creator }: { creator: CreatorProfile }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <FollowButton
-          username={creator.username}
-          storeName={creator.name}
-          initialFollowerCount={creator.followerCount}
-        />
+        <FollowButton username={creator.username} />
 
         {creator.instagramUsername ? (
           <Button

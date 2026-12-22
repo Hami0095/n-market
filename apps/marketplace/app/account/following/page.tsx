@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Images, UserPlus } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { followsApi } from "../../../lib/api";
+import { storesApi } from "../../../lib/api";
 
 /**
  * Stores the customer follows.
@@ -29,17 +29,17 @@ export default function FollowingPage() {
 
   const following = useQuery({
     queryKey: ["following"],
-    queryFn: () => followsApi.listFollowing(),
+    queryFn: () => storesApi.listFollowing(),
     retry: false,
   });
 
   const unfollow = useMutation({
-    mutationFn: (username: string) => followsApi.unfollow(username),
+    mutationFn: (username: string) => storesApi.unfollowStore(username),
     onSuccess: (_result, username) => {
       toast.success("Unfollowed");
       void queryClient.invalidateQueries({ queryKey: ["following"] });
       void queryClient.invalidateQueries({
-        queryKey: ["store-follow", username],
+        queryKey: ["follow", username],
       });
     },
     onError: (error) =>

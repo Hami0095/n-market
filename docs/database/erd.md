@@ -37,7 +37,7 @@ URL is never persisted, because those are signed and expire.
 ## Followers
 
 ```
-User *─* Store via StoreFollower   (unique on [storeId, userId])
+User *─* Store via StoreFollow   (unique on [userId, storeId])
 ```
 
 One row per customer per store. The follower count a storefront shows is

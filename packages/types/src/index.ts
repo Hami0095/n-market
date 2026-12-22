@@ -153,9 +153,12 @@ export type FollowedStore = {
   name: string;
   username: string;
   logoUrl: string | null;
+  coverImageUrl: string | null;
   bio: string | null;
+  city: string | null;
+  productCount: number;
   followedAt: string;
-  /** How many posts of theirs are on their storefront right now. */
+  /** How many posts of theirs are on their page right now. */
   visibleContentCount: number;
 };
 

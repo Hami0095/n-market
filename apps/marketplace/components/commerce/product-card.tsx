@@ -12,6 +12,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { discountPercent, formatMoney } from "../../lib/format";
+import { FollowButton } from "./follow-button";
 import { WishlistButton } from "./wishlist-button";
 
 const BADGE_LABEL: Record<NonNullable<ProductCardData["badge"]>, string> = {
@@ -96,23 +97,28 @@ export function ProductCard({
 
       {/* ---- seller handle → creator page ---- */}
       {showStore ? (
-        <Link
-          href={`/creator/${product.store.username}`}
-          className="mt-3 flex items-center gap-2 group/seller"
-        >
-          <Avatar size="xs" shape="circle">
-            {product.store.logoUrl ? (
-              <AvatarImage
-                src={product.store.logoUrl}
-                alt={product.store.name}
-              />
-            ) : null}
-            <AvatarFallback>{initialsFrom(product.store.name)}</AvatarFallback>
-          </Avatar>
-          <span className="text-xs font-medium text-neutral-500 transition-colors group-hover/seller:text-ink">
-            @{product.store.username}
-          </span>
-        </Link>
+        <div className="mt-3 flex items-center gap-2">
+          <Link
+            href={`/creator/${product.store.username}`}
+            className="flex min-w-0 flex-1 items-center gap-2 group/seller"
+          >
+            <Avatar size="xs" shape="circle">
+              {product.store.logoUrl ? (
+                <AvatarImage
+                  src={product.store.logoUrl}
+                  alt={product.store.name}
+                />
+              ) : null}
+              <AvatarFallback>
+                {initialsFrom(product.store.name)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="truncate text-xs font-medium text-neutral-500 transition-colors group-hover/seller:text-ink">
+              @{product.store.username}
+            </span>
+          </Link>
+          <FollowButton username={product.store.username} variant="icon" />
+        </div>
       ) : null}
 
       {/* ---- product name + price → product page ---- */}

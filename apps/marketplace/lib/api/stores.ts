@@ -1,4 +1,5 @@
 import type {
+  FollowedStore,
   Paginated,
   ProductCard,
   PublicStore,
@@ -175,6 +176,36 @@ export { mockStores as _sampleStores };
  * back to a plain catalogue rather than an empty themed shell. The draft is
  * never served here — this endpoint only ever reads `published*`.
  */
+export type FollowStatus = { following: boolean; followerCount: number };
+
+export function getFollowStatus(username: string): Promise<FollowStatus> {
+  return api.request<FollowStatus>(
+    `/stores/${encodeURIComponent(username)}/follow`,
+  );
+}
+
+export function followStore(username: string): Promise<FollowStatus> {
+  return api.request<FollowStatus>(
+    `/stores/${encodeURIComponent(username)}/follow`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export function unfollowStore(username: string): Promise<FollowStatus> {
+  return api.request<FollowStatus>(
+    `/stores/${encodeURIComponent(username)}/follow`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+export function listFollowing(): Promise<FollowedStore[]> {
+  return api.request<FollowedStore[]>("/me/following");
+}
+
 export function getPublishedStorefront(
   username: string,
 ): Promise<StorefrontConfig | null> {

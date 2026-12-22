@@ -170,14 +170,14 @@ brought in on its photos.
 
 ### Followers
 
-| Method | Path                          | Returns                                                                                                  |
-| ------ | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| GET    | `/stores/:username/followers` | `{ followerCount }`. **Public** — a storefront renders for signed-out visitors, who should still see it. |
-| GET    | `/stores/:username/follow`    | `StoreFollowState` — whether _this_ customer follows the store, plus the count. Requires a session.      |
-| POST   | `/stores/:username/follow`    | `StoreFollowState`. Idempotent: a second tap changes nothing rather than erroring.                       |
-| DELETE | `/stores/:username/follow`    | `StoreFollowState`. Also idempotent.                                                                     |
-| GET    | `/account/following`          | `FollowedStore[]`, most recently followed first, with each store's visible-post count.                   |
-| GET    | `/seller/audience`            | `StoreAudience` — the seller's own follower count, and nothing else about who follows them.              |
+| Method | Path                      | Returns                                                                                                         |
+| ------ | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| GET    | `/stores/:slug/followers` | `{ followerCount }`. **Public** — a creator page renders for signed-out visitors, who should still see it.      |
+| GET    | `/stores/:slug/follow`    | `{ following, followerCount }` — whether _this_ customer follows the store, plus the count. Requires a session. |
+| POST   | `/stores/:slug/follow`    | Same shape. Idempotent: a second tap changes nothing rather than erroring.                                      |
+| DELETE | `/stores/:slug/follow`    | Same shape. Also idempotent.                                                                                    |
+| GET    | `/me/following`           | `FollowedStore[]`, most recently followed first, with each store's visible-post count.                          |
+| GET    | `/seller/audience`        | `{ followerCount }` — the seller's own count, and nothing else about who follows them.                          |
 
 The count is `count(*)` over the follow rows on every read. There is no stored
 total to drift, and no path that reports a figure nobody produced. An inactive

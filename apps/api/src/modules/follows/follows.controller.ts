@@ -9,78 +9,62 @@ import {
 } from "@nestjs/common";
 import { DelegatedPermission } from "@prisma/client";
 import { AccessTokenGuard } from "../../common/auth/access-token.guard";
-import type { AuthenticatedUser } from "../../common/auth/auth.types";
 import { CurrentUser } from "../../common/auth/current-user.decorator";
+import type { AuthenticatedUser } from "../../common/auth/auth.types";
 import { StoreAccessService } from "../delegation/store-access.service";
 import { FollowsService } from "./follows.service";
 
-/**
- * Following a store, from the customer's side.
- *
- * The follower count is public and the relationship is private, so they are
- * two endpoints rather than one: a storefront renders for signed-out visitors,
- * and making them authenticate to read a public number would be absurd.
- */
-@Controller("stores")
+@Controller()
 export class FollowsController {
   constructor(private readonly follows: FollowsService) {}
 
-  /** Public. Anyone looking at a storefront can see how many people follow it. */
-  @Get(":username/followers")
-  followerCount(@Param("username") username: string) {
-    return this.follows.getPublicCount(username);
-  }
-
-  /** Whether *this* customer follows the store. Requires a session. */
-  @Get(":username/follow")
+  /** Follow a store. Idempotent — following twice is a no-op. */
+  @Post("stores/:slug/follow")
   @UseGuards(AccessTokenGuard)
-  state(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param("username") username: string,
-  ) {
-    return this.follows.getState(username, user.userId);
+  follow(@CurrentUser() user: AuthenticatedUser, @Param("slug") slug: string) {
+    return this.follows.follow(user.userId, slug);
   }
 
-  @Post(":username/follow")
-  @HttpCode(200)
-  @UseGuards(AccessTokenGuard)
-  follow(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param("username") username: string,
-  ) {
-    return this.follows.follow(username, user.userId);
-  }
-
-  @Delete(":username/follow")
+  /** Unfollow a store. */
+  @Delete("stores/:slug/follow")
   @HttpCode(200)
   @UseGuards(AccessTokenGuard)
   unfollow(
     @CurrentUser() user: AuthenticatedUser,
-    @Param("username") username: string,
+    @Param("slug") slug: string,
   ) {
-    return this.follows.unfollow(username, user.userId);
+    return this.follows.unfollow(user.userId, slug);
   }
-}
 
-/** The customer's own list of stores they follow. */
-@Controller("account")
-export class FollowingController {
-  constructor(private readonly follows: FollowsService) {}
-
-  @Get("following")
+  /** Follow status + follower count for one store. Requires auth. */
+  @Get("stores/:slug/follow")
   @UseGuards(AccessTokenGuard)
-  listFollowing(@CurrentUser() user: AuthenticatedUser) {
+  status(@CurrentUser() user: AuthenticatedUser, @Param("slug") slug: string) {
+    return this.follows.getStatus(user.userId, slug);
+  }
+
+  /** All stores the signed-in user follows. */
+  @Get("me/following")
+  @UseGuards(AccessTokenGuard)
+  following(@CurrentUser() user: AuthenticatedUser) {
     return this.follows.listFollowing(user.userId);
+  }
+
+  /**
+   * How many people follow a store. Public, and deliberately unguarded: a
+   * creator page renders for signed-out visitors and shows this number.
+   */
+  @Get("stores/:slug/followers")
+  followerCount(@Param("slug") slug: string) {
+    return this.follows.getPublicCount(slug);
   }
 }
 
 /**
- * What the seller sees about their own audience.
+ * What the seller sees about their own audience: a count, and nothing else.
  *
- * A count, and nothing else. There is deliberately no follower list and no
- * growth series: the portal is a working tool, and a seller cannot act on
- * either. Reachable under a content grant, because it belongs with the profile
- * an assisting admin is helping to set up.
+ * Reachable under a content grant, because it belongs with the profile an
+ * assisting admin is helping to set up.
  */
 @Controller("seller")
 export class StoreAudienceController {

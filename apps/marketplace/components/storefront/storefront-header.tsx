@@ -9,7 +9,7 @@ import { useState } from "react";
 import { pluralize } from "../../lib/format";
 import type { StorefrontDetails } from "../../lib/api/stores";
 import { useWishlist } from "../../lib/state/wishlist";
-import { FollowButton } from "./follow-button";
+import { FollowButton } from "../commerce/follow-button";
 import { StoreHeading } from "./storefront-shell";
 
 /**
@@ -148,12 +148,7 @@ export function StorefrontHeader({
                 </span>
               </p>
 
-              <FollowButton
-                username={store.username}
-                storeName={store.name}
-                initialFollowerCount={creator.followerCount}
-                className="mt-3"
-              />
+              <FollowButton username={store.username} className="mt-3" />
             </div>
           </div>
 
