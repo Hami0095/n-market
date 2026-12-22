@@ -43,6 +43,9 @@ const productImage = (seed: string, size = 900) =>
   `${IMAGE_HOST}/${encodeURIComponent(`p-${seed}`)}/${size}/${Math.round(size * 1.25)}`;
 const storeLogo = (seed: string) =>
   `${IMAGE_HOST}/${encodeURIComponent(`logo-${seed}`)}/200/200`;
+/** Wide, because it renders as a banner across the top of the seller's page. */
+const storeCover = (seed: string) =>
+  `${IMAGE_HOST}/${encodeURIComponent(`cover-${seed}`)}/1600/600`;
 
 const CATEGORIES = [
   { name: "Clothing", slug: "clothing" },
@@ -441,6 +444,7 @@ async function seedStore(store: SeedStore, categories: Map<string, string>) {
       slug: store.slug,
       bio: store.bio,
       logoUrl: storeLogo(store.slug),
+      coverImageUrl: storeCover(store.slug),
       primaryColor: store.primary,
       secondaryColor: store.secondary,
       theme: store.theme,
@@ -453,6 +457,7 @@ async function seedStore(store: SeedStore, categories: Map<string, string>) {
       name: store.name,
       bio: store.bio,
       logoUrl: storeLogo(store.slug),
+      coverImageUrl: storeCover(store.slug),
       primaryColor: store.primary,
       secondaryColor: store.secondary,
       theme: store.theme,

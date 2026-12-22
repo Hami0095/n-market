@@ -183,6 +183,9 @@ model Store {
   contactEmail       String?
   contactPhone       String?
   logoUrl            String?
+  /// Wide banner across the top of the seller's public page. Optional: a shop
+  /// without one still reads, it simply has no band.
+  coverImageUrl      String?
   primaryColor       String                    @default("#171717")
   secondaryColor     String                    @default("#f5f1eb")
   theme              StoreTheme                @default(MINIMAL)

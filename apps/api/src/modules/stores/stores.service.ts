@@ -88,7 +88,7 @@ export class StoresService {
       username: store.slug,
       bio: store.bio,
       logoUrl: store.logoUrl,
-      coverImageUrl: null,
+      coverImageUrl: store.coverImageUrl,
       instagramUsername: store.instagramUsername,
       appearance: {
         theme: this.mapTheme(store.theme),
@@ -177,6 +177,7 @@ export class StoresService {
     bio: string | null;
     logoUrl: string | null;
     createdAt: Date;
+    coverImageUrl: string | null;
     _count: { products: number };
   }) {
     const ageMs = Date.now() - store.createdAt.getTime();
@@ -187,7 +188,7 @@ export class StoresService {
       username: store.slug,
       bio: store.bio,
       logoUrl: store.logoUrl,
-      coverImageUrl: null,
+      coverImageUrl: store.coverImageUrl,
       productCount: store._count.products,
       city: null,
       ...(ageMs < thirtyDays ? { isNew: true } : {}),

@@ -74,6 +74,7 @@ export class FollowsService {
             slug: true,
             bio: true,
             logoUrl: true,
+            coverImageUrl: true,
             createdAt: true,
             _count: {
               select: {
@@ -91,7 +92,7 @@ export class FollowsService {
       username: store.slug,
       bio: store.bio,
       logoUrl: store.logoUrl,
-      coverImageUrl: null,
+      coverImageUrl: store.coverImageUrl,
       productCount: store._count.products,
       city: null,
       followedAt: createdAt.toISOString(),

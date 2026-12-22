@@ -121,19 +121,19 @@ with that reason. Cash on delivery is the only enabled method.
 
 ### Seller portal
 
-| Method           | Path                               | Returns                                                                                                                        |
-| ---------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| GET POST         | `/seller/products`                 | List and create.                                                                                                               |
-| GET PATCH DELETE | `/seller/products/:id`             |                                                                                                                                |
-| PATCH            | `/seller/store/appearance`         | `StoreAppearance`.                                                                                                             |
-| PATCH            | `/seller/store/business`           | Contact, delivery and policies.                                                                                                |
-| POST             | `/seller/store/publish`            | `{ published: boolean }`.                                                                                                      |
-| POST             | `/seller/store/:kind`              | Multipart upload for `logo` / `cover`. No image storage is connected yet.                                                      |
-| GET              | `/seller/orders`                   | `Paginated<OrderSummary>`.                                                                                                     |
-| GET              | `/seller/orders/:reference`        | `OrderDetail`.                                                                                                                 |
-| PATCH            | `/seller/orders/:reference/status` | Status transition; `DISPATCHED` carries courier and tracking. The server, not the client, decides which transitions are legal. |
-| GET              | `/seller/customers`                | `Paginated<SellerCustomer>`.                                                                                                   |
-| GET              | `/seller/customers/:id`            | `SellerCustomerDetail`.                                                                                                        |
+| Method           | Path                               | Returns                                                                                                                                                                                                                |
+| ---------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET POST         | `/seller/products`                 | List and create.                                                                                                                                                                                                       |
+| GET PATCH DELETE | `/seller/products/:id`             |                                                                                                                                                                                                                        |
+| PATCH            | `/seller/store/appearance`         | `StoreAppearance`.                                                                                                                                                                                                     |
+| PATCH            | `/seller/store/business`           | Contact, delivery and policies.                                                                                                                                                                                        |
+| POST             | `/seller/store/publish`            | `{ published: boolean }`.                                                                                                                                                                                              |
+| POST             | `/seller/store/:kind`              | Multipart upload. `logo` works and persists to `Store.logoUrl`; **`cover` has no handler yet** and will 404 — the column exists (`Store.coverImageUrl`) and is read everywhere, but nothing writes it except the seed. |
+| GET              | `/seller/orders`                   | `Paginated<OrderSummary>`.                                                                                                                                                                                             |
+| GET              | `/seller/orders/:reference`        | `OrderDetail`.                                                                                                                                                                                                         |
+| PATCH            | `/seller/orders/:reference/status` | Status transition; `DISPATCHED` carries courier and tracking. The server, not the client, decides which transitions are legal.                                                                                         |
+| GET              | `/seller/customers`                | `Paginated<SellerCustomer>`.                                                                                                                                                                                           |
+| GET              | `/seller/customers/:id`            | `SellerCustomerDetail`.                                                                                                                                                                                                |
 
 Customer scoping is a **server** responsibility. The frontend cannot filter
 another seller's customers out, and must never be relied on to.

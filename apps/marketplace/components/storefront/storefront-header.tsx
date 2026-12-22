@@ -35,6 +35,12 @@ export function StorefrontHeader({
   const [copied, setCopied] = useState(false);
   const saved = ready && hasStore(store.username);
 
+  // A seller without a banner gets no band at all, rather than an empty
+  // coloured strip pretending one is loading. It also decides whether the
+  // avatar is pulled up over anything: with no cover there is nothing to
+  // overlap, so it sits in the flow.
+  const cover = store.coverImageUrl;
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(
@@ -52,14 +58,14 @@ export function StorefrontHeader({
   return (
     <header>
       {/* Cover ---------------------------------------------------- */}
-      <div
-        className="relative w-full overflow-hidden bg-[var(--store-surface)]"
-        style={{ aspectRatio: "var(--store-cover-aspect)" }}
-      >
-        <AnimatePresence initial={false} mode="popLayout">
-          {store.coverImageUrl ? (
+      {cover ? (
+        <div
+          className="relative w-full overflow-hidden bg-[var(--store-surface)]"
+          style={{ aspectRatio: "var(--store-cover-aspect)" }}
+        >
+          <AnimatePresence initial={false} mode="popLayout">
             <motion.div
-              key={store.coverImageUrl}
+              key={cover}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -67,7 +73,7 @@ export function StorefrontHeader({
               className="absolute inset-0"
             >
               <Image
-                src={store.coverImageUrl}
+                src={cover}
                 alt=""
                 fill
                 priority
@@ -75,17 +81,27 @@ export function StorefrontHeader({
                 className="object-cover"
               />
             </motion.div>
-          ) : null}
-        </AnimatePresence>
-      </div>
+          </AnimatePresence>
+        </div>
+      ) : null}
 
       {/* Identity ------------------------------------------------- */}
       <div className="page-shell">
-        <div className="-mt-12 flex flex-col gap-5 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
+        {/* Only the avatar rides up over the banner. The name used to come
+            with it, which put heading text on top of a photograph nobody
+            chose for legibility — on a busy cover the brand became
+            unreadable. The text now starts below the banner's edge. */}
+        <div
+          className={cn(
+            "flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between",
+            cover ? "pt-4" : "pt-8",
+          )}
+        >
           <div className="flex items-end gap-4">
             <div
               className={cn(
                 "relative h-24 w-24 shrink-0 overflow-hidden border-4 sm:h-28 sm:w-28",
+                cover && "-mt-16 sm:-mt-20",
                 "border-[var(--store-bg)] bg-[var(--store-surface)]",
                 "rounded-[var(--store-radius)]",
                 "motion-safe:transition-[border-radius,border-color] motion-safe:duration-400",
