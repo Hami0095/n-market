@@ -206,22 +206,14 @@ copied onto a post.
 | DELETE | `/seller/content/:id`               | 204. Mirrored files are left in place: a product image or an order snapshot may point at the same file.       |
 | GET    | `/stores/:username/content`         | `PublicContentPost[]`. Visible posts only, and only tags for products that are actually purchasable.          |
 | GET    | `/stores/:username/content/:postId` | One `PublicContentPost`, for its own shareable page. A hidden post is a 404, not an empty shell.              |
-| GET    | `/content/feed`                     | `ContentFeed` across every creator. **Optional auth** — see below.                                            |
 
 Seller endpoints accept `onBehalfOf` under a `STORE_CONTENT_MANAGE` grant.
 Connecting and disconnecting Instagram deliberately do not — handing over
 credentials is the seller's own act.
 
-`/content/feed` sits behind `OptionalAccessTokenGuard`: it identifies the caller
-when it can and serves everyone. A signed-in buyer gets the creators they follow
-first; a signed-out one gets the plain recent feed. Nothing private is behind
-that guard — knowing who is asking only changes the **order**.
-
-It is a preference, not a filter. Once the followed posts run out the feed
-continues with everyone else's, so a buyer who follows two sellers still has
-something to scroll. `personalised` says whether the order means anything at
-all, so the UI can label it rather than reordering silently, and each post
-carries `followed` so a buyer can see why it is where it is.
+A cross-creator feed ordered by who the buyer follows is **not** here — that is
+another developer's branch. A working implementation is parked on
+`backup/feed-follow-preference` in case it is needed as a patch.
 
 ### Creators
 

@@ -35,7 +35,6 @@ import { SearchField } from "./search-field";
 
 const PRIMARY_LINKS = [
   { href: "/products", label: "Explore" },
-  { href: "/feed", label: "Feed" },
   { href: "/categories", label: "Categories" },
   { href: "/stores", label: "Discover Stores" },
 ] as const;

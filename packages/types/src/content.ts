@@ -101,39 +101,6 @@ export type PublicContentPost = {
   productTags: StoreContentProductTag[];
 };
 
-/** Who made a post, for a feed that spans several creators. */
-export type ContentCreatorRef = {
-  name: string;
-  username: string;
-  logoUrl: string | null;
-};
-
-/**
- * One post in the cross-creator feed.
- *
- * `followed` is what the feed's ordering is built on, and it is also shown, so
- * a buyer can see *why* something is near the top rather than being quietly
- * reordered. For a signed-out viewer it is always false.
- */
-export type FeedContentPost = PublicContentPost & {
-  creator: ContentCreatorRef;
-  followed: boolean;
-};
-
-/**
- * The buyer-facing content feed.
- *
- * `personalised` says plainly whether the order means anything: false for a
- * signed-out viewer, or one who follows nobody, where the feed is simply the
- * most recent posts.
- */
-export type ContentFeed = {
-  posts: FeedContentPost[];
-  personalised: boolean;
-  /** How many of the posts came from creators the viewer follows. */
-  fromFollowed: number;
-};
-
 /* ------------------------------------------------------------------ */
 /* Instagram sync                                                      */
 /* ------------------------------------------------------------------ */

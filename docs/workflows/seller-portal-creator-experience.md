@@ -122,16 +122,6 @@ grid links instead of opening a lightbox like the storefront's: a post needs a
 URL a seller can send to a customer and a page a search engine can read. A post
 the seller has since hidden is a 404 there, not an empty shell.
 
-**What following is actually for — the feed.** `/feed`, and a section on the
-home page, show posts from across the marketplace with followed creators first.
-This is the reason following exists here; without it, it would be a number and a
-list. It is a preference, not a filter: once the followed posts run out the feed
-carries on with everyone else's. Each tile from a followed creator is marked
-"Following", and the feed states how many came from them, so a buyer can see why
-the order is what it is instead of being reordered silently. A signed-out
-visitor, or one who follows nobody, gets the plain recent feed and is told it is
-not personalised.
-
 ### How the guardrails above are met
 
 - No engagement metrics are shown anywhere, and nothing Instagram reports about
@@ -166,6 +156,15 @@ not personalised.
 - **A cover image on the creator profile.** `Store` holds no cover, and a
   decorative placeholder band would be platform chrome pretending to be the
   seller's own art direction.
+
+### Owned elsewhere
+
+- **Ordering the buyer's feed by who they follow.** Another developer's branch.
+  A working implementation is parked on `backup/feed-follow-preference`
+  (optional-auth guard, `discoveryFeed`, `/content/feed`, the `/feed` page and a
+  home-page section) in case it is needed as a patch.
+- **Personalisation and recommendations.** Deliberately later. Nothing in the
+  product ranks or personalises anything today, and nothing claims to.
 
 ### Still not built
 
