@@ -2,7 +2,6 @@ import type {
   Paginated,
   ProductCard,
   PublicStore,
-  PublicStorefront,
   StoreCard,
   StorefrontConfig,
 } from "@marketplace/types";
@@ -20,69 +19,31 @@ import {
 /**
  * Storefront API.
  *
- * `GET /stores/:slug` returns the narrower `PublicStorefront` API contract.
- * Normalize it here so storefront pages can safely render fields that are not
- * configured or exposed by the API yet.
+ * `GET /stores/:slug` returns `PublicStore` whole, so this layer passes it
+ * through rather than normalising it. It used to map a narrower contract and
+ * fill the rest with nulls; that mapping outlived the endpoint it was written
+ * for and had started flattening real data — every store read as the MINIMAL
+ * theme, with no categories, no product count and no contact — because it was
+ * still looking for fields the API had stopped sending under those names.
  */
 
 const DETAIL = "GET /stores/:username";
 const LIST = "GET /stores";
 const STORE_PRODUCTS = "GET /stores/:username/products";
 
-export type StorefrontDetails = Omit<PublicStore, "id" | "createdAt">;
+/** What `GET /stores/:slug` returns, unchanged. */
+export type StorefrontDetails = PublicStore;
 
 export function getStore(username: string): Promise<StorefrontDetails> {
   return withMockFallback(
     DETAIL,
-    () =>
-      api
-        .request<PublicStorefront>(`/stores/${encodeURIComponent(username)}`)
-        .then(toStorefrontDetails),
+    () => api.request<PublicStore>(`/stores/${encodeURIComponent(username)}`),
     () => {
       const store = findMockStore(username);
       if (!store) throw new NotImplementedError(DETAIL);
       return toMockStoreDetails(store);
     },
   );
-}
-
-function toStorefrontDetails(store: PublicStorefront): StorefrontDetails {
-  const products = Array.isArray(store.products) ? store.products : [];
-
-  return {
-    name: store.name,
-    username: store.slug,
-    bio: store.bio,
-    logoUrl: store.logoUrl,
-    coverImageUrl: null,
-    instagramUsername: store.instagramUsername,
-    appearance: {
-      theme:
-        store.theme === "BOLD"
-          ? "VIBRANT"
-          : store.theme === "CLASSIC"
-            ? "ARTISAN"
-            : "MINIMAL",
-      primaryColor: store.primaryColor,
-      secondaryColor: store.secondaryColor,
-      font: "SANS",
-      layout: "STANDARD",
-      productGridColumns: 3,
-    },
-    policies: { returns: null, shipping: null, exchange: null },
-    delivery: {
-      flatFee: null,
-      freeAbove: null,
-      estimatedDaysMin: null,
-      estimatedDaysMax: null,
-      cities: [],
-    },
-    contactEmail: null,
-    contactPhone: null,
-    city: null,
-    productCount: products.length,
-    categories: [],
-  };
 }
 
 function toMockStoreDetails(store: PublicStore): StorefrontDetails {

@@ -106,14 +106,14 @@ export class StoresService {
         estimatedDaysMax: null,
         cities: [],
       },
-      // Withheld deliberately. The row holds the seller's own email and phone,
-      // and this endpoint needs no authentication — so publishing them here
-      // would put a seller's personal contact details on an open URL as a side
-      // effect of reading their shop. Nothing consumes these: the marketplace's
-      // own client sets both to null. Publishing a shop's contact details is a
-      // product decision, not a consequence of widening a Prisma select.
-      contactEmail: null,
-      contactPhone: null,
+      // The shop's business contact, published on purpose: a buyer deciding
+      // whether to order from a small seller wants a way to ask first, and the
+      // storefront renders both as tel: and mailto: links. The seller types
+      // these into their own store settings, so they are the shop's contact
+      // rather than the person's. `sellerId` stays out — it links the shop to
+      // the user account behind it and no buyer needs it.
+      contactEmail: store.contactEmail,
+      contactPhone: store.contactPhone,
       city: null,
       productCount: store._count.products,
       categories: Array.from(categoryMap.values()).map((cat) => ({

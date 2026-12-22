@@ -2,7 +2,7 @@ import type { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import { StoresService } from "./stores.service";
 
 describe("StoresService", () => {
-  it("returns public storefront fields without seller contact details", async () => {
+  it("returns the shop's contact details but never the seller id", async () => {
     const prisma = {
       store: {
         findUnique: jest.fn().mockResolvedValue({
@@ -17,10 +17,10 @@ describe("StoresService", () => {
           instagramUsername: "market",
           active: true,
           createdAt: new Date("2026-01-01T00:00:00.000Z"),
-          // Private columns are on the row because the service reads the whole
-          // store. The point of this test is that they do not come back out.
-          contactEmail: "private@example.test",
+          contactEmail: "orders@example.test",
           contactPhone: "+923001234567",
+          // On the row because the service reads the whole store. This one must
+          // not come back out: it links the shop to the user behind it.
           sellerId: "private-seller-id",
           products: [
             {
@@ -57,10 +57,12 @@ describe("StoresService", () => {
       expect.objectContaining({ slug: "shawls", productCount: 2 }),
     ]);
 
-    // This endpoint takes no authentication. A seller's own email and phone
-    // must not leave it, and neither must the id that links the shop to them.
-    expect(result?.contactEmail).toBeNull();
-    expect(result?.contactPhone).toBeNull();
+    // The shop's contact is published on purpose — the storefront offers it
+    // as tel: and mailto: links so a buyer can ask before ordering.
+    expect(result?.contactEmail).toBe("orders@example.test");
+    expect(result?.contactPhone).toBe("+923001234567");
+
+    // The account behind the shop is not part of the public payload.
     expect(result).not.toHaveProperty("sellerId");
   });
 
