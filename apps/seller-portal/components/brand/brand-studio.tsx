@@ -15,6 +15,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { storefrontApi } from "../../lib/api";
+import { StoreImageUploader } from "./store-image-uploader";
 import type { StorefrontState } from "../../lib/api/storefront";
 
 /**
@@ -32,10 +33,14 @@ export function BrandStudio({
   state,
   data,
   storefrontUrl,
+  logoUrl,
+  coverImageUrl,
 }: {
   state: StorefrontState;
   data: SectionData;
   storefrontUrl: string | null;
+  logoUrl: string | null;
+  coverImageUrl: string | null;
 }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<StorefrontConfig>(state.draft);
@@ -112,86 +117,90 @@ export function BrandStudio({
       onChange={setDraft}
       data={data}
       actions={
-        <Card padding="md">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">Storefront</h2>
-            <Badge
-              variant={
-                state.published === null
-                  ? "neutral"
-                  : unpublished
-                    ? "warning"
-                    : "success"
-              }
-              size="sm"
-            >
-              {state.published === null
-                ? "Not published yet"
-                : unpublished
-                  ? "Unpublished changes"
-                  : "Live"}
-            </Badge>
-          </div>
-          <p className="mt-2 text-xs leading-relaxed text-neutral-500">
-            {state.published === null
-              ? "Nothing here is public yet. Publishing makes this layout your storefront."
-              : unpublished
-                ? "Customers still see the last published version. Publish when you are ready."
-                : "What you see here is what customers see."}
-          </p>
-
-          <Separator className="my-4" />
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!dirty}
-              loading={save.isPending}
-              loadingLabel="Saving"
-              onClick={() => save.mutate()}
-            >
-              Save draft
-            </Button>
-            <ConfirmDialog
-              trigger={<Button size="sm">Publish</Button>}
-              title="Publish your storefront?"
-              description="This replaces what customers currently see with the layout in your draft. You can keep editing afterwards — later changes stay private until you publish again."
-              confirmLabel="Publish"
-              pendingLabel="Publishing"
-              pending={publish.isPending}
-              onConfirm={() => publish.mutateAsync()}
-            />
-            {state.published !== null ? (
-              <ConfirmDialog
-                trigger={
-                  <Button size="sm" variant="ghost">
-                    Discard draft
-                  </Button>
+        <div className="grid gap-4">
+          <Card padding="md">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-medium">Storefront</h2>
+              <Badge
+                variant={
+                  state.published === null
+                    ? "neutral"
+                    : unpublished
+                      ? "warning"
+                      : "success"
                 }
-                title="Discard your draft?"
-                description="Every unpublished change is thrown away and your draft goes back to the published version. This cannot be undone."
-                confirmLabel="Discard"
-                pendingLabel="Discarding"
-                variant="danger"
-                pending={discard.isPending}
-                onConfirm={() => discard.mutateAsync()}
-              />
-            ) : null}
-          </div>
+                size="sm"
+              >
+                {state.published === null
+                  ? "Not published yet"
+                  : unpublished
+                    ? "Unpublished changes"
+                    : "Live"}
+              </Badge>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+              {state.published === null
+                ? "Nothing here is public yet. Publishing makes this layout your storefront."
+                : unpublished
+                  ? "Customers still see the last published version. Publish when you are ready."
+                  : "What you see here is what customers see."}
+            </p>
 
-          {storefrontUrl ? (
-            <a
-              href={storefrontUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-3 inline-flex items-center gap-1.5 text-xs text-neutral-500 underline-offset-4 hover:text-ink hover:underline"
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              Open your public storefront
-            </a>
-          ) : null}
-        </Card>
+            <Separator className="my-4" />
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!dirty}
+                loading={save.isPending}
+                loadingLabel="Saving"
+                onClick={() => save.mutate()}
+              >
+                Save draft
+              </Button>
+              <ConfirmDialog
+                trigger={<Button size="sm">Publish</Button>}
+                title="Publish your storefront?"
+                description="This replaces what customers currently see with the layout in your draft. You can keep editing afterwards — later changes stay private until you publish again."
+                confirmLabel="Publish"
+                pendingLabel="Publishing"
+                pending={publish.isPending}
+                onConfirm={() => publish.mutateAsync()}
+              />
+              {state.published !== null ? (
+                <ConfirmDialog
+                  trigger={
+                    <Button size="sm" variant="ghost">
+                      Discard draft
+                    </Button>
+                  }
+                  title="Discard your draft?"
+                  description="Every unpublished change is thrown away and your draft goes back to the published version. This cannot be undone."
+                  confirmLabel="Discard"
+                  pendingLabel="Discarding"
+                  variant="danger"
+                  pending={discard.isPending}
+                  onConfirm={() => discard.mutateAsync()}
+                />
+              ) : null}
+            </div>
+
+            {storefrontUrl ? (
+              <a
+                href={storefrontUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 inline-flex items-center gap-1.5 text-xs text-neutral-500 underline-offset-4 hover:text-ink hover:underline"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                Open your public storefront
+              </a>
+            ) : null}
+          </Card>
+
+          <StoreImageUploader logoUrl={logoUrl} coverImageUrl={coverImageUrl} />
+        </div>
       }
     />
   );

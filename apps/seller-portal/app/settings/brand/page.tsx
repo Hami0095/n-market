@@ -95,6 +95,8 @@ export default function BrandPage() {
           <BrandStudio
             state={storefront.data}
             storefrontUrl={config.storefrontUrl(store.data.username)}
+            logoUrl={store.data.logoUrl}
+            coverImageUrl={store.data.coverImageUrl}
             data={
               {
                 products: (products.data ?? []).map(toPreviewProduct),
