@@ -142,6 +142,18 @@ describe("payout routing for an EEA platform", () => {
     expect(pakistan?.currency).toBe("PKR");
   });
 
+  it("reaches South Asia without a request when sending from the US", () => {
+    // Global Payouts is generally available from GB and US, so the gate is a
+    // property of where the platform sits, not of the destination.
+    const fromUs = new StripeConnectPayoutProvider("US");
+    for (const country of ["PK", "IN", "BD"]) {
+      const destination = fromUs.capabilities.destinations.find(
+        (candidate) => candidate.country === country,
+      );
+      expect(destination?.requiresAccessRequest).toBe(false);
+    }
+  });
+
   it("reaches other EEA sellers directly", () => {
     const ireland = stripe.capabilities.destinations.find(
       (candidate) => candidate.country === "IE",

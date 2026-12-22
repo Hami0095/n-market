@@ -84,24 +84,30 @@ const EEA_CURRENCY: Readonly<Record<string, string>> = {
  * Global Payouts destinations for this platform's South Asian markets.
  *
  * Verified 2026-12-22 against
- * `docs.stripe.com/global-payouts/recipient-requirements`. Every one of these
- * is flagged `requiresAccessRequest` while the platform sits in the EEA:
- * Global Payouts sending is generally available from GB and US only.
+ * `docs.stripe.com/global-payouts/recipient-requirements`. Whether these need
+ * an access request depends on where the platform sits, so it is decided per
+ * platform rather than baked in here.
  */
+/**
+ * Where Global Payouts can send from without requesting access.
+ *
+ * Generally available in GB and US; every other country, the EEA included, is
+ * private preview and has to be approved before it can be used.
+ */
+const GLOBAL_PAYOUTS_SENDERS = ["GB", "US"] as const;
+
 const GLOBAL_PAYOUTS_DESTINATIONS = [
   {
     country: "IN",
     currency: "INR",
     rail: "LOCAL_BANK" as const,
     requiredRecipientFields: ["email", "companyName"],
-    requiresAccessRequest: true,
   },
   {
     country: "BD",
     currency: "BDT",
     rail: "LOCAL_BANK" as const,
     requiredRecipientFields: ["email", "companyName", "address", "taxId"],
-    requiresAccessRequest: true,
   },
   {
     // PKR has no local bank method — wire only.
@@ -109,7 +115,6 @@ const GLOBAL_PAYOUTS_DESTINATIONS = [
     currency: "PKR",
     rail: "WIRE" as const,
     requiredRecipientFields: ["email", "id", "companyName", "address"],
-    requiresAccessRequest: true,
   },
 ];
 
@@ -166,7 +171,15 @@ export class StripeConnectPayoutProvider implements PayoutProvider {
 
     return {
       platformCountry: this.platformCountry,
-      destinations: [...crossBorder, ...GLOBAL_PAYOUTS_DESTINATIONS],
+      destinations: [
+        ...crossBorder,
+        ...GLOBAL_PAYOUTS_DESTINATIONS.map((destination) => ({
+          ...destination,
+          requiresAccessRequest: !(
+            GLOBAL_PAYOUTS_SENDERS as readonly string[]
+          ).includes(this.platformCountry),
+        })),
+      ],
     };
   }
 
