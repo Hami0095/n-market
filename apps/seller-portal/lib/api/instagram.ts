@@ -1,6 +1,8 @@
 import type {
   InstagramConnection,
   InstagramPost,
+  InstagramProfileImport,
+  InstagramProfileState,
   InstagramSyncResult,
 } from "@marketplace/types";
 import { api, withMockFallback } from "./client";
@@ -85,5 +87,54 @@ export function importPosts(postIds: string[]): Promise<ImportResult> {
   return api.request<ImportResult>("/instagram/import", {
     method: "POST",
     body: JSON.stringify({ postIds }),
+  });
+}
+
+/* -- Profile ------------------------------------------------------- */
+
+/**
+ * The seller's imported Instagram profile, with the connection it came from.
+ *
+ * The fallback reports nothing imported rather than a sample profile. A made-up
+ * bio and photo here would be the one thing in this app a seller might publish
+ * to their own storefront believing it came from their account.
+ */
+export function getProfile(): Promise<InstagramProfileState> {
+  return withMockFallback(
+    "GET /instagram/profile",
+    () => api.request<InstagramProfileState>("/instagram/profile"),
+    () => ({
+      connection: {
+        status: "NOT_CONNECTED",
+        username: null,
+        connectedAt: null,
+        message:
+          "Instagram is not connected. The platform's Meta integration is not configured yet.",
+      },
+      profile: null,
+    }),
+  );
+}
+
+/** Re-reads the profile from Instagram. No fallback, for the same reason. */
+export function syncProfile(): Promise<InstagramProfileImport> {
+  return api.request<InstagramProfileImport>("/instagram/profile/sync", {
+    method: "POST",
+  });
+}
+
+/**
+ * Turns the imported bio or photo on or off for the public page.
+ *
+ * The server refuses a field Instagram did not return, so the error a seller
+ * sees is the real reason rather than a switch that silently does nothing.
+ */
+export function setProfilePreferences(preferences: {
+  useBiography?: boolean;
+  usePicture?: boolean;
+}): Promise<InstagramProfileImport> {
+  return api.request<InstagramProfileImport>("/instagram/profile/preferences", {
+    method: "PATCH",
+    body: JSON.stringify(preferences),
   });
 }

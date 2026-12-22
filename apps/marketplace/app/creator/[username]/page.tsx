@@ -24,6 +24,7 @@ import { StorefrontHeader } from "../../../components/storefront/storefront-head
 import { StorefrontInfo } from "../../../components/storefront/storefront-info";
 import { StorefrontShell } from "../../../components/storefront/storefront-shell";
 import { contentApi, creatorsApi, settled, storesApi } from "../../../lib/api";
+import { displayedBranding } from "../../../lib/store-presentation";
 
 export const dynamic = "force-dynamic";
 
@@ -218,6 +219,10 @@ function PublishedCreatorPage({
   const { theme, homepage } = config;
   const cards = products.map(toStorefrontProduct);
 
+  // The seller's choice about showing their Instagram photo and bio, applied
+  // where the page renders rather than in what is stored.
+  const branding = displayedBranding(store);
+
   const data: SectionData = {
     products: cards,
     // Until the API ranks a seller's catalogue, "new arrivals" is the order the
@@ -231,7 +236,7 @@ function PublishedCreatorPage({
       slug: category.slug,
     })),
     storeName: store.name,
-    storeBio: store.bio,
+    storeBio: branding.bio,
     coverImageUrl: store.coverImageUrl,
     productHref: (slug) => `/product/${slug}`,
     categoryHref: (slug) => `/creator/${store.username}?category=${slug}`,
@@ -244,8 +249,8 @@ function PublishedCreatorPage({
       <StoreHeader
         theme={theme}
         name={store.name}
-        logoUrl={store.logoUrl}
-        tagline={store.bio}
+        logoUrl={branding.avatarUrl}
+        tagline={branding.bio}
         links={[
           { label: "Shop", href: `/creator/${store.username}` },
           ...store.categories.slice(0, 4).map((category) => ({
@@ -256,6 +261,15 @@ function PublishedCreatorPage({
       />
 
       <StoreContainer preset={theme.preset} className="mt-6">
+        {/* The themed header shows the bio as a tagline. When those words came
+            from Instagram rather than from the seller's own shop description,
+            the page says so — presenting another platform's copy as the shop's
+            own is the quiet kind of dishonest. */}
+        {branding.bioFromInstagram && branding.instagramUsername ? (
+          <p className="mb-3 text-xs" style={{ color: "var(--store-muted)" }}>
+            Bio from @{branding.instagramUsername} on Instagram
+          </p>
+        ) : null}
         <CreatorIdentity creator={creator} />
       </StoreContainer>
 

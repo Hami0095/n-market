@@ -16,10 +16,35 @@ export type InstagramRemoteMedia = {
   mediaUrls: string[];
 };
 
+/**
+ * The seller's own Instagram profile, as Meta returned it.
+ *
+ * Every field but the id and the username is nullable, because Meta does not
+ * guarantee any of them for this integration. `unavailableFields` names the
+ * ones it did not return, so a caller can say "Instagram did not give us this"
+ * rather than showing an empty box or inventing a value.
+ *
+ * `profilePictureUrl` is Meta's own URL and is treated like media: fetched
+ * once, mirrored, never stored as a link.
+ */
 export type InstagramProfile = {
   instagramUserId: string;
   username: string;
+  /** Instagram's display name, which is not the shop's name. */
+  name: string | null;
+  /** `Business` or `Media_Creator`, in Meta's own words. */
+  accountType: string | null;
+  /**
+   * Undocumented for Instagram Login — see the provider. Null means Meta did
+   * not give us one, never that the seller's bio is empty.
+   */
+  biography: string | null;
+  profilePictureUrl: string | null;
+  followersCount: number | null;
+  followsCount: number | null;
   mediaCount: number | null;
+  /** Requested field names Meta did not return. */
+  unavailableFields: string[];
 };
 
 export type InstagramTokenGrant = {

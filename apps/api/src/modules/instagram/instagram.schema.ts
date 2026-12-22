@@ -25,3 +25,27 @@ export const instagramImportSchema = z
   .strict();
 
 export type InstagramImportInput = z.infer<typeof instagramImportSchema>;
+
+/**
+ * Which imported profile fields the seller wants shown in public.
+ *
+ * Both are optional so a screen can send one switch without restating the
+ * other, but at least one must be present — an empty body is a mistake, not a
+ * request to change nothing. `.strict()` keeps this from becoming a back door
+ * for writing other profile fields.
+ */
+export const instagramProfilePreferencesSchema = z
+  .object({
+    useBiography: z.boolean().optional(),
+    usePicture: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.useBiography !== undefined || value.usePicture !== undefined,
+    { message: "Choose at least one setting to change." },
+  );
+
+export type InstagramProfilePreferencesInput = z.infer<
+  typeof instagramProfilePreferencesSchema
+>;
