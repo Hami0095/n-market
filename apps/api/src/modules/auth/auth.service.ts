@@ -18,6 +18,7 @@ import type {
   VerificationInput,
 } from "@marketplace/validation";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import { SupabaseService } from "../../infrastructure/supabase/supabase.service";
 import {
   IDENTITY_DELIVERY_PROVIDER,
   type IdentityDeliveryProvider,
@@ -50,6 +51,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: AuthTokenService,
+    private readonly supabase: SupabaseService,
     @Inject(IDENTITY_DELIVERY_PROVIDER)
     private readonly delivery: IdentityDeliveryProvider,
   ) {
@@ -140,6 +142,77 @@ export class AuthService {
     ) {
       throw new UnauthorizedException("Invalid contact or password.");
     }
+    return this.createSession(user, userAgent);
+  }
+
+  async googleAuth(supabaseToken: string, userAgent?: string) {
+    const googleUser = await this.supabase.getUser(supabaseToken);
+    if (!googleUser?.email) {
+      throw new UnauthorizedException("Google sign-in could not be verified.");
+    }
+
+    const email = normalizeEmail(googleUser.email);
+    const meta = googleUser.user_metadata as Record<string, string> | undefined;
+    const fullName = meta?.full_name ?? meta?.name ?? "";
+    const firstName = fullName.split(" ")[0] || null;
+    const lastName = fullName.split(" ").slice(1).join(" ") || null;
+    const profileImageUrl = meta?.avatar_url ?? meta?.picture ?? null;
+
+    let user = await this.prisma.user.findFirst({
+      where: { contacts: { some: { type: ContactType.EMAIL, value: email } } },
+      include: userSummaryInclude,
+    });
+
+    if (!user) {
+      try {
+        user = await this.prisma.user.create({
+          data: {
+            role: [Role.CUSTOMER],
+            status: UserStatus.ACTIVE,
+            firstName,
+            lastName,
+            profileImageUrl,
+            contacts: {
+              create: [
+                {
+                  type: ContactType.EMAIL,
+                  value: email,
+                  isPrimary: true,
+                  verifiedAt: new Date(),
+                },
+              ],
+            },
+          },
+          include: userSummaryInclude,
+        });
+      } catch (error) {
+        throwContactConflict(error);
+        throw error;
+      }
+    } else {
+      const updates: Record<string, unknown> = {};
+      if (!user.profileImageUrl && profileImageUrl) {
+        updates.profileImageUrl = profileImageUrl;
+      }
+      if (Object.keys(updates).length) {
+        await this.prisma.user.update({ where: { id: user.id }, data: updates });
+        user = { ...user, ...updates } as UserWithIdentity;
+      }
+      const emailContact = user.contacts.find(
+        (c) => c.type === ContactType.EMAIL && c.value === email,
+      );
+      if (emailContact && !emailContact.verifiedAt) {
+        await this.prisma.userContact.update({
+          where: { id: emailContact.id },
+          data: { verifiedAt: new Date() },
+        });
+      }
+    }
+
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException("This account has been suspended.");
+    }
+
     return this.createSession(user, userAgent);
   }
 

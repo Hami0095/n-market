@@ -16,6 +16,7 @@
     "@marketplace/types": "workspace:*",
     "@marketplace/ui": "workspace:*",
     "@marketplace/validation": "workspace:^",
+    "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.108.9",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
