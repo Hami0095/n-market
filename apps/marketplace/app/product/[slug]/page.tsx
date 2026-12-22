@@ -8,7 +8,6 @@ import {
   AvatarImage,
   Button,
   Separator,
-  initialsFrom,
 } from "@marketplace/ui";
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
@@ -117,7 +116,7 @@ export default async function ProductPage({ params }: PageProps) {
                       <AvatarImage src={product.store.logoUrl} alt="" />
                     ) : null}
                     <AvatarFallback>
-                      {initialsFrom(product.store.name)}
+                      {product.store.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? "").join("")}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
