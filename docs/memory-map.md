@@ -249,8 +249,20 @@ header, side by side, and they are labelled so a customer can tell them apart.
 another developer's branch, not this one. A working implementation is parked on
 `backup/feed-follow-preference` in case it is needed as a patch.
 
-**Two surfaces per seller, on purpose.** `/store/<handle>` is the shop: theme,
-catalogue, commerce. `/creator/<handle>` is the person: avatar, bio, counts,
-follow, and their posts, each with its own page at
-`/creator/<handle>/posts/<id>` so a post has a URL worth sending. They
-cross-link; neither is a tab of the other.
+**One surface per seller.** The creator is the store — one `Store` row backs
+both — so there is one public page, `/creator/<handle>`: the seller's theme,
+their identity (avatar, bio, verified mark, the three counts, follow), their
+posts, and their catalogue. Each post also has its own page at
+`/creator/<handle>/posts/<id>`, so a post has a URL worth sending.
+
+This replaced an earlier split where `/store/<handle>` was the shop and
+`/creator/<handle>` the person. Two pages for one record meant two mastheads,
+two post presentations and a "visit the shop" link between them. `/store/<handle>`
+is now a permanent redirect, kept because handles are already in Instagram bios.
+
+The themed path and the plain path both survive the merge: a seller with a
+PUBLISHED storefront configuration still renders through the theme engine, and
+one who has never published still gets a working page. On the themed path the
+identity strip carries only what `StoreHeader` has no place for — the verified
+mark, the counts and the follow action — rather than repeating the logo and
+name above it.

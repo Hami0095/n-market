@@ -130,7 +130,7 @@ export default async function ProductPage({ params }: PageProps) {
                   </div>
                 </div>
                 <Button asChild variant="outline" size="sm" className="mt-4">
-                  <Link href={`/store/${product.store.username}`}>
+                  <Link href={`/creator/${product.store.username}`}>
                     Visit storefront
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>

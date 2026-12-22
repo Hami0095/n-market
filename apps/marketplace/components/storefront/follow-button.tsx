@@ -84,7 +84,7 @@ export function FollowButton({
         onClick={() => {
           if (!signedIn) {
             router.push(
-              `/login?next=${encodeURIComponent(`/store/${username}`)}`,
+              `/login?next=${encodeURIComponent(`/creator/${username}`)}`,
             );
             return;
           }

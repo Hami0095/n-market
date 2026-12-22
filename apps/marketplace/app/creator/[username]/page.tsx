@@ -1,13 +1,28 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { ProductCard, PublicContentPost } from "@marketplace/types";
-import { Separator } from "@marketplace/ui";
+import type {
+  CreatorProfile,
+  ProductCard,
+  PublicContentPost,
+  StorefrontConfig,
+} from "@marketplace/types";
 import {
-  CreatorHeader,
-  CreatorRail,
-} from "../../../components/creator/creator-header";
+  Separator,
+  StoreFooter,
+  StoreHeader,
+  StorefrontRoot,
+  StorefrontSectionView,
+  StoreContainer,
+  type SectionData,
+  type StorefrontProduct,
+} from "@marketplace/ui";
+import { CreatorIdentity } from "../../../components/creator/creator-identity";
 import { CreatorPosts } from "../../../components/creator/creator-posts";
-import { ProductRail } from "../../../components/marketing/product-rail";
+import { CreatorRail } from "../../../components/creator/creator-rail";
+import { StorefrontCatalogue } from "../../../components/storefront/storefront-catalogue";
+import { StorefrontHeader } from "../../../components/storefront/storefront-header";
+import { StorefrontInfo } from "../../../components/storefront/storefront-info";
+import { StorefrontShell } from "../../../components/storefront/storefront-shell";
 import { contentApi, creatorsApi, settled, storesApi } from "../../../lib/api";
 
 export const dynamic = "force-dynamic";
@@ -34,27 +49,59 @@ export async function generateMetadata({
   }
 }
 
+function toStorefrontProduct(product: ProductCard): StorefrontProduct {
+  return {
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    imageUrl: product.imageUrl,
+    price: product.price,
+    compareAtPrice: product.compareAtPrice,
+  };
+}
+
 /**
- * A seller's public profile.
+ * A creator's page — which is their shop.
  *
- * The storefront answers "what can I buy here?". This answers "who is this, and
- * what have they made?" — so content leads and the catalogue follows, and the
- * shop is a link rather than a tab.
+ * There is one seller row behind this, so there is one public surface in front
+ * of it: identity, posts and catalogue on the same page. `/store/<handle>`
+ * redirects here and exists only so older links keep working.
  *
- * Nothing on this page is ranked or personalised, and it does not pretend to
- * be: the row at the bottom is "Other sellers", not "Suggested for you".
+ * It reads as the seller's own site rather than a marketplace listing: their
+ * theme, colours, type and layout govern everything below the platform header.
+ * One route renders every creator — appearance is data.
+ *
+ * Two rendering paths, deliberately:
+ *
+ *   - A seller with a PUBLISHED storefront configuration renders through the
+ *     shared theme engine: header composition, section order and card
+ *     treatment all come from `published`. The draft is never read here, so
+ *     work in progress in the brand studio cannot reach a customer.
+ *   - A seller who has never published renders the plain layout. Someone who
+ *     has not configured a homepage still has a working page rather than an
+ *     empty themed shell.
+ *
+ * Nothing here is ranked or personalised, and it does not pretend to be: the
+ * row at the bottom is "Other sellers", not "Suggested for you".
  */
-export default async function CreatorProfilePage({ params }: PageProps) {
+export default async function CreatorPage({ params }: PageProps) {
   const { username } = await params;
 
-  let creator;
+  // Identity and shop are one record read two ways: the creator view carries
+  // the counts and the verified mark, the store view the theme and catalogue.
+  // If the creator cannot be read there is no page to render.
+  let creator: CreatorProfile;
+  let store: Awaited<ReturnType<typeof storesApi.getStore>>;
   try {
-    creator = await creatorsApi.getCreator(username);
+    [creator, store] = await Promise.all([
+      creatorsApi.getCreator(username),
+      storesApi.getStore(username),
+    ]);
   } catch {
     notFound();
   }
 
-  const [posts, products, others] = await Promise.all([
+  const [posts, products, published, others] = await Promise.all([
     settled(
       contentApi.listStoreContent(username, 36),
       [] as PublicContentPost[],
@@ -65,48 +112,192 @@ export default async function CreatorProfilePage({ params }: PageProps) {
       [] as ProductCard[],
       `products for @${username}`,
     ),
+    storesApi.getPublishedStorefront(username),
     settled(creatorsApi.listCreators(8, username), [], "other creators"),
   ]);
 
+  if (published) {
+    return (
+      <PublishedCreatorPage
+        config={published}
+        creator={creator}
+        store={store}
+        products={products}
+        posts={posts}
+        others={others}
+      />
+    );
+  }
+
   return (
-    <div className="page-shell py-10 sm:py-14">
-      <CreatorHeader creator={creator} />
+    <StorefrontShell appearance={store.appearance} className="pb-20">
+      <StorefrontHeader store={store} creator={creator} />
 
-      <Separator className="my-10" />
+      <div
+        className="page-shell flex flex-col"
+        style={{
+          gap: "var(--store-section-gap)",
+          paddingTop: "var(--store-section-gap)",
+        }}
+      >
+        <PostsSection posts={posts} username={username} creator={creator} />
+        <StorefrontCatalogue
+          products={products}
+          categories={store.categories}
+          appearance={store.appearance}
+        />
+        <StorefrontInfo store={store} />
+        {others.length > 0 ? (
+          <CreatorRail creators={others} title="Other sellers" />
+        ) : null}
+      </div>
+    </StorefrontShell>
+  );
+}
 
-      <section aria-labelledby="creator-posts-heading">
-        <h2 id="creator-posts-heading" className="text-sm font-medium">
-          Latest from {creator.name}
-        </h2>
-        <p className="mt-1 text-xs text-neutral-500">
-          Tap a post to see what is in it.
-        </p>
-        <div className="mt-5">
-          <CreatorPosts
-            posts={posts}
-            username={username}
-            creatorName={creator.name}
+/**
+ * The posts grid, with its own heading.
+ *
+ * Every tile links to the post's own page rather than opening a dialog: a post
+ * here has a URL the seller can send to a customer and a page a search engine
+ * can read.
+ */
+function PostsSection({
+  posts,
+  username,
+  creator,
+}: {
+  posts: PublicContentPost[];
+  username: string;
+  creator: CreatorProfile;
+}) {
+  return (
+    <section aria-labelledby="creator-posts-heading">
+      <h2
+        id="creator-posts-heading"
+        className="text-sm font-medium"
+        style={{ color: "var(--store-fg)" }}
+      >
+        Latest from {creator.name}
+      </h2>
+      <p className="mt-1 text-xs" style={{ color: "var(--store-muted)" }}>
+        Tap a post to see what is in it.
+      </p>
+      <div className="mt-5">
+        <CreatorPosts
+          posts={posts}
+          username={username}
+          creatorName={creator.name}
+        />
+      </div>
+    </section>
+  );
+}
+
+function PublishedCreatorPage({
+  config,
+  creator,
+  store,
+  products,
+  posts,
+  others,
+}: {
+  config: StorefrontConfig;
+  creator: CreatorProfile;
+  store: Awaited<ReturnType<typeof storesApi.getStore>>;
+  products: ProductCard[];
+  posts: PublicContentPost[];
+  others: Array<{
+    id: string;
+    name: string;
+    username: string;
+    logoUrl: string | null;
+    postCount: number;
+  }>;
+}) {
+  const { theme, homepage } = config;
+  const cards = products.map(toStorefrontProduct);
+
+  const data: SectionData = {
+    products: cards,
+    // Until the API ranks a seller's catalogue, "new arrivals" is the order the
+    // API returned and "best sellers" is deliberately empty rather than a
+    // guess — a section with nothing to show renders nothing.
+    newArrivals: cards,
+    bestSellers: [],
+    categories: store.categories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      slug: category.slug,
+    })),
+    storeName: store.name,
+    storeBio: store.bio,
+    coverImageUrl: store.coverImageUrl,
+    productHref: (slug) => `/product/${slug}`,
+    categoryHref: (slug) => `/creator/${store.username}?category=${slug}`,
+  };
+
+  const sections = homepage.sections.filter((section) => section.enabled);
+
+  return (
+    <StorefrontRoot theme={theme} className="pb-4">
+      <StoreHeader
+        theme={theme}
+        name={store.name}
+        logoUrl={store.logoUrl}
+        tagline={store.bio}
+        links={[
+          { label: "Shop", href: `/creator/${store.username}` },
+          ...store.categories.slice(0, 4).map((category) => ({
+            label: category.name,
+            href: `/creator/${store.username}?category=${category.slug}`,
+          })),
+        ]}
+      />
+
+      <StoreContainer preset={theme.preset} className="mt-6">
+        <CreatorIdentity creator={creator} />
+      </StoreContainer>
+
+      <div
+        className="flex flex-col"
+        style={{ gap: "var(--store-section-gap)" }}
+      >
+        {sections.map((section, index) => (
+          <StorefrontSectionView
+            key={section.id}
+            section={section}
+            theme={theme}
+            data={data}
+            first={index === 0}
           />
-        </div>
-      </section>
+        ))}
+      </div>
 
-      {products.length > 0 ? (
-        <section className="mt-14" aria-labelledby="creator-products-heading">
-          <h2 id="creator-products-heading" className="text-sm font-medium">
-            Shop their pieces
-          </h2>
-          <div className="mt-5">
-            <ProductRail products={products} />
-          </div>
-        </section>
-      ) : null}
+      <StoreContainer preset={theme.preset} className="mt-12">
+        <PostsSection
+          posts={posts}
+          username={store.username}
+          creator={creator}
+        />
+      </StoreContainer>
+
+      <StoreContainer preset={theme.preset} className="mt-12">
+        <StorefrontInfo store={store} />
+      </StoreContainer>
 
       {others.length > 0 ? (
-        <>
-          <Separator className="my-14" />
+        <StoreContainer preset={theme.preset} className="mt-12">
+          <Separator className="mb-12" />
           <CreatorRail creators={others} title="Other sellers" />
-        </>
+        </StoreContainer>
       ) : null}
-    </div>
+
+      <StoreFooter theme={theme} name={store.name}>
+        <span style={{ color: "var(--store-muted)" }}>
+          Sold on the marketplace
+        </span>
+      </StoreFooter>
+    </StorefrontRoot>
   );
 }

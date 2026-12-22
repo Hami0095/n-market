@@ -266,7 +266,7 @@ export default function OnboardingPage() {
 
                   <Field
                     label="Store handle"
-                    hint={`Your storefront will be at ${config.marketplaceUrl.replace(/^https?:\/\//, "")}/store/your-handle`}
+                    hint={`Your storefront will be at ${config.marketplaceUrl.replace(/^https?:\/\//, "")}/creator/your-handle`}
                   >
                     {(props) => (
                       <Input

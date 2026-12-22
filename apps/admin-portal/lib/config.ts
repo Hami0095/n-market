@@ -8,6 +8,6 @@ export const config = {
   ).replace(/\/$/, ""),
   useMockFallback: process.env.NEXT_PUBLIC_ENABLE_MOCKS === "true",
   storefrontUrl(username: string): string {
-    return `${this.marketplaceUrl}/store/${encodeURIComponent(username)}`;
+    return `${this.marketplaceUrl}/creator/${encodeURIComponent(username)}`;
   },
 } as const;

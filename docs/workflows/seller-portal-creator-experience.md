@@ -86,22 +86,23 @@ profile acts on: whether it is on the profile, whether anything is tagged, and
 how many pictures it holds. Selecting posts gives bulk show, hide, and "make
 products". Opening one gives a headline, a caption, and the product picker.
 
-**Storefront — the content feed.** Visible posts render on the seller's own
-storefront under their own theme, as a grid of tiles. Opening a tile shows the
-pictures, the caption and the tagged products, each a link to the product page:
-Zalando's "shop the look", built from the seller's real catalogue.
+**The creator page — the content grid.** Visible posts render on the seller's
+own page under their own theme, as a grid of tiles. Each tile links to the
+post's own page, which shows the pictures, the caption and the tagged products,
+each a link to the product page: Zalando's "shop the look", built from the
+seller's real catalogue.
 
 **The flow this exists for.** Someone already selling on Instagram does not
 re-upload their work. They connect the account, their posts come across, and
 they choose what goes on the profile and what each post sells.
 
-**Storefront — follow.** A Follow button sits with the store's identity, beside
-its handle and product count, with the follower count next to it. It renders on
-both storefront paths — the plain catalogue and the themed one. A signed-out
-visitor sees the public count and a button that sends them to sign in.
+**Follow.** A Follow button sits with the seller's identity, beside their handle
+and counts, with the follower count next to it. It renders on both paths — the
+plain layout and the themed one. A signed-out visitor sees the public count and
+a button that sends them to sign in.
 
 **Customer — `/account/following`.** The stores they follow, newest first, each
-with how many of that seller's posts are on their storefront right now. The page
+with how many of that seller's posts are on their page right now. The page
 says plainly that this is account-level and separate from the stores saved on
 the device.
 
@@ -109,18 +110,28 @@ the device.
 store identity on the overview, next to the publication badge and the storefront
 link. A count, and nothing else.
 
-**The creator profile — `/creator/<handle>`.** The seller read identity-first,
-separate from their shop: avatar, name, handle, bio, three counted figures
-(posts, followers, products), Follow, and a link to the shop. Then their posts,
-then "Shop their pieces" from their catalogue, then a row of other sellers. The
-handle on the storefront links here, and so does every row on the customer's
-following list — someone followed a person's work, so that is what the row
-should open.
+**The creator page — `/creator/<handle>`.** The creator is the store. One
+`Store` row backs both, so there is one public page, not two: the seller's
+theme, their identity (avatar, name, handle, bio, verified mark, the three
+counted figures — posts, followers, products — and Follow), their posts, their
+catalogue, their shop information, and a row of other sellers. Every internal
+link to a seller points here: product pages, the cart, order history, the
+marketplace's store cards and every row on the customer's following list.
 
-Each post has its own page at `/creator/<handle>/posts/<id>`. That is why this
-grid links instead of opening a lightbox like the storefront's: a post needs a
-URL a seller can send to a customer and a page a search engine can read. A post
-the seller has since hidden is a 404 there, not an empty shell.
+`/store/<handle>` is a permanent redirect to it, query string intact. It is kept
+because handles are already in Instagram bios, not because there is a second
+page behind it.
+
+The merge did not displace the theme engine. A seller with a PUBLISHED
+storefront configuration still renders through it; one who has never published
+still gets a working page. On the themed path the identity strip carries only
+what the themed header has no place for — the verified mark, the counts and
+Follow — rather than repeating the logo and name above it.
+
+Each post has its own page at `/creator/<handle>/posts/<id>`, and the grid links
+rather than opening a lightbox: a post needs a URL a seller can send to a
+customer and a page a search engine can read. A post the seller has since hidden
+is a 404 there, not an empty shell.
 
 ### How the guardrails above are met
 

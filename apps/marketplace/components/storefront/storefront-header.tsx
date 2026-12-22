@@ -1,10 +1,10 @@
 "use client";
 
+import type { CreatorProfile } from "@marketplace/types";
 import { Button, InstagramGlyph, cn, toast } from "@marketplace/ui";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, Heart, MapPin } from "lucide-react";
+import { BadgeCheck, Check, Copy, Heart, MapPin } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { useState } from "react";
 import { pluralize } from "../../lib/format";
 import type { StorefrontDetails } from "../../lib/api/stores";
@@ -13,18 +13,23 @@ import { FollowButton } from "./follow-button";
 import { StoreHeading } from "./storefront-shell";
 
 /**
- * Storefront masthead.
+ * The creator's masthead.
+ *
+ * One seller, one page: this is both the shop's cover and the creator's
+ * identity, so it carries the verified mark and the three counts alongside the
+ * brand. The handle is plain text rather than a link, because the page it used
+ * to point at is this one.
  *
  * The cover crossfades when it changes, which matters in the seller's live
  * preview — swapping a cover image should feel like a dissolve, not a flash.
  */
 export function StorefrontHeader({
   store,
-  followerCount,
+  creator,
 }: {
   store: StorefrontDetails;
-  /** Read server-side, so the count is right on first paint. */
-  followerCount: number;
+  /** Read server-side, so the counts are right on first paint. */
+  creator: CreatorProfile;
 }) {
   const { hasStore, toggleStore, ready } = useWishlist();
   const [copied, setCopied] = useState(false);
@@ -33,7 +38,7 @@ export function StorefrontHeader({
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(
-        `${window.location.origin}/store/${store.username}`,
+        `${window.location.origin}/creator/${store.username}`,
       );
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
@@ -113,20 +118,31 @@ export function StorefrontHeader({
             </div>
 
             <div className="pb-1">
-              <StoreHeading as="h1">{store.name}</StoreHeading>
+              <StoreHeading as="h1">
+                <span className="inline-flex items-center gap-1.5">
+                  {store.name}
+                  {creator.verified ? (
+                    <BadgeCheck
+                      className="h-[0.7em] w-[0.7em] text-success"
+                      aria-label="Verified seller"
+                    />
+                  ) : null}
+                </span>
+              </StoreHeading>
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--store-muted)]">
-                <Link
-                  href={`/creator/${store.username}`}
-                  className="underline decoration-current/30 underline-offset-2 hover:decoration-current"
-                >
-                  @{store.username}
-                </Link>
+                <span>@{store.username}</span>
                 {store.city ? (
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                     {store.city}
                   </span>
                 ) : null}
+                <span className="tabular-nums">
+                  {pluralize(creator.postCount, "post")}
+                </span>
+                <span className="tabular-nums">
+                  {pluralize(creator.followerCount, "follower")}
+                </span>
                 <span className="tabular-nums">
                   {pluralize(store.productCount, "product")}
                 </span>
@@ -135,7 +151,7 @@ export function StorefrontHeader({
               <FollowButton
                 username={store.username}
                 storeName={store.name}
-                initialFollowerCount={followerCount}
+                initialFollowerCount={creator.followerCount}
                 className="mt-3"
               />
             </div>
