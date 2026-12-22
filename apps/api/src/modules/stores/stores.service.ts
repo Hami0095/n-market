@@ -11,7 +11,10 @@ export class StoresService {
 
   async listStores(params: { q?: string; page?: number; pageSize?: number }) {
     const page = Math.max(1, params.page ?? 1);
-    const pageSize = Math.min(MAX_PAGE_SIZE, params.pageSize ?? DEFAULT_PAGE_SIZE);
+    const pageSize = Math.min(
+      MAX_PAGE_SIZE,
+      params.pageSize ?? DEFAULT_PAGE_SIZE,
+    );
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.StoreWhereInput = { active: true };
@@ -54,7 +57,10 @@ export class StoresService {
       include: {
         products: {
           where: { active: true },
-          select: { categoryId: true, category: { select: { id: true, name: true, slug: true } } },
+          select: {
+            categoryId: true,
+            category: { select: { id: true, name: true, slug: true } },
+          },
         },
         _count: { select: { products: { where: { active: true } } } },
       },
@@ -62,7 +68,10 @@ export class StoresService {
 
     if (!store || !store.active) return null;
 
-    const categoryMap = new Map<string, { id: string; name: string; slug: string; count: number }>();
+    const categoryMap = new Map<
+      string,
+      { id: string; name: string; slug: string; count: number }
+    >();
     for (const product of store.products) {
       if (!product.category) continue;
       const entry = categoryMap.get(product.category.id);
@@ -97,8 +106,14 @@ export class StoresService {
         estimatedDaysMax: null,
         cities: [],
       },
-      contactEmail: store.contactEmail,
-      contactPhone: store.contactPhone,
+      // Withheld deliberately. The row holds the seller's own email and phone,
+      // and this endpoint needs no authentication — so publishing them here
+      // would put a seller's personal contact details on an open URL as a side
+      // effect of reading their shop. Nothing consumes these: the marketplace's
+      // own client sets both to null. Publishing a shop's contact details is a
+      // product decision, not a consequence of widening a Prisma select.
+      contactEmail: null,
+      contactPhone: null,
       city: null,
       productCount: store._count.products,
       categories: Array.from(categoryMap.values()).map((cat) => ({
@@ -150,9 +165,7 @@ export class StoresService {
       },
     });
 
-    return products
-      .map((p) => this.toProductCard(p))
-      .filter(Boolean);
+    return products.map((p) => this.toProductCard(p)).filter(Boolean);
   }
 
   /* ------------------------------------------------------------------ */

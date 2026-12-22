@@ -9,7 +9,11 @@ export class CategoriesService {
     const categories = await this.prisma.category.findMany({
       orderBy: { name: "asc" },
       include: {
-        _count: { select: { products: { where: { active: true, store: { active: true } } } } },
+        _count: {
+          select: {
+            products: { where: { active: true, store: { active: true } } },
+          },
+        },
       },
     });
 
