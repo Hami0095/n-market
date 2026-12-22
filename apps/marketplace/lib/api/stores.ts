@@ -1,4 +1,5 @@
 import type {
+  FollowedStore,
   Paginated,
   ProductCard,
   PublicStore,
@@ -19,44 +20,53 @@ import {
 /**
  * Storefront API.
  *
- * `GET /stores/:slug` EXISTS in apps/api today, but returns the narrower
- * `PublicStorefront` shape (name, slug, bio, logo, two colours, theme,
- * instagram, products). The richer `PublicStore` used by the storefront
- * experience — cover image, appearance presets, policies, delivery — is not
- * served yet. See `docs/api/frontend-endpoints.md`.
+ * `GET /stores/:slug` returns `PublicStore` whole, so this layer passes it
+ * through rather than normalising it. It used to map a narrower contract and
+ * fill the rest with nulls; that mapping outlived the endpoint it was written
+ * for and had started flattening real data — every store read as the MINIMAL
+ * theme, with no categories, no product count and no contact — because it was
+ * still looking for fields the API had stopped sending under those names.
  */
 
 const DETAIL = "GET /stores/:username";
 const LIST = "GET /stores";
 const STORE_PRODUCTS = "GET /stores/:username/products";
 
-export function getStore(username: string): Promise<PublicStore> {
+/** What `GET /stores/:slug` returns, unchanged. */
+export type StorefrontDetails = PublicStore;
+
+export function getStore(username: string): Promise<StorefrontDetails> {
   return withMockFallback(
     DETAIL,
     () => api.request<PublicStore>(`/stores/${encodeURIComponent(username)}`),
     () => {
       const store = findMockStore(username);
       if (!store) throw new NotImplementedError(DETAIL);
-      const products = mockProducts.filter(
-        (product) => product.store.username === username,
-      );
-      const categoryNames = new Set(
-        products.map((product) => product.categoryName).filter(Boolean),
-      );
-      return {
-        ...store,
-        productCount: products.length,
-        categories: mockCategories
-          .filter((category) => categoryNames.has(category.name))
-          .map((category) => ({
-            ...category,
-            productCount: products.filter(
-              (product) => product.categoryId === category.id,
-            ).length,
-          })),
-      };
+      return toMockStoreDetails(store);
     },
   );
+}
+
+function toMockStoreDetails(store: PublicStore): StorefrontDetails {
+  const products = mockProducts.filter(
+    (product) => product.store.username === store.username,
+  );
+  const categoryNames = new Set(
+    products.map((product) => product.categoryName).filter(Boolean),
+  );
+
+  return {
+    ...store,
+    productCount: products.length,
+    categories: mockCategories
+      .filter((category) => categoryNames.has(category.name))
+      .map((category) => ({
+        ...category,
+        productCount: products.filter(
+          (product) => product.categoryId === category.id,
+        ).length,
+      })),
+  };
 }
 
 export function listStores(
@@ -169,23 +179,31 @@ export { mockStores as _sampleStores };
 export type FollowStatus = { following: boolean; followerCount: number };
 
 export function getFollowStatus(username: string): Promise<FollowStatus> {
-  return api.request<FollowStatus>(`/stores/${encodeURIComponent(username)}/follow`);
+  return api.request<FollowStatus>(
+    `/stores/${encodeURIComponent(username)}/follow`,
+  );
 }
 
 export function followStore(username: string): Promise<FollowStatus> {
-  return api.request<FollowStatus>(`/stores/${encodeURIComponent(username)}/follow`, {
-    method: "POST",
-  });
+  return api.request<FollowStatus>(
+    `/stores/${encodeURIComponent(username)}/follow`,
+    {
+      method: "POST",
+    },
+  );
 }
 
 export function unfollowStore(username: string): Promise<FollowStatus> {
-  return api.request<FollowStatus>(`/stores/${encodeURIComponent(username)}/follow`, {
-    method: "DELETE",
-  });
+  return api.request<FollowStatus>(
+    `/stores/${encodeURIComponent(username)}/follow`,
+    {
+      method: "DELETE",
+    },
+  );
 }
 
-export function listFollowing(): Promise<StoreCard[]> {
-  return api.request<StoreCard[]>("/me/following");
+export function listFollowing(): Promise<FollowedStore[]> {
+  return api.request<FollowedStore[]>("/me/following");
 }
 
 export function getPublishedStorefront(

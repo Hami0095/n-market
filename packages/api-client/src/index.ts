@@ -134,6 +134,12 @@ export class ApiClient {
     return this.request("/seller/store/logo", { method: "POST", body });
   }
 
+  uploadStoreCover(file: File): Promise<{ store: SellerStore }> {
+    const body = new FormData();
+    body.append("file", file);
+    return this.request("/seller/store/cover", { method: "POST", body });
+  }
+
   publicStore(slug: string): Promise<PublicStorefront> {
     return this.request(`/stores/${encodeURIComponent(slug)}`);
   }

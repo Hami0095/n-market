@@ -30,7 +30,7 @@ export function StoreCard({
 }) {
   return (
     <Link
-      href={`/store/${store.username}`}
+      href={`/creator/${store.username}`}
       className={cn(
         "group block overflow-hidden rounded-lg border border-neutral-200 bg-surface shadow-subtle",
         "transition-[border-color,box-shadow,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",

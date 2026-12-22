@@ -9,4 +9,5 @@ export * as productsApi from "./products";
 export * as ordersApi from "./orders";
 export * as customersApi from "./customers";
 export * as instagramApi from "./instagram";
+export * as contentApi from "./content";
 export * as storefrontApi from "./storefront";

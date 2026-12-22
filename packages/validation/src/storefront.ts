@@ -203,6 +203,7 @@ export const delegatedPermissionSchema = z.enum([
   "PRODUCT_EDIT",
   "PRODUCT_IMAGE_MANAGE",
   "CATALOGUE_MANAGE",
+  "STORE_CONTENT_MANAGE",
 ]);
 
 export const assistanceRequestSchema = z

@@ -7,7 +7,12 @@ import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import { CheckoutService } from "../checkout/checkout.service";
 
-type StoreRef = { id: string; name: string; slug: string; logoUrl: string | null };
+type StoreRef = {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+};
 
 type VariantSnapshot = {
   name: string | null;
@@ -170,7 +175,10 @@ export class OrdersService {
     return this.toOrderDetail(created, store);
   }
 
-  async listOrders(userId: string, params: { page?: number; pageSize?: number } = {}) {
+  async listOrders(
+    userId: string,
+    params: { page?: number; pageSize?: number } = {},
+  ) {
     const page = Math.max(1, params.page ?? 1);
     const pageSize = Math.min(48, params.pageSize ?? 20);
     const skip = (page - 1) * pageSize;
@@ -292,7 +300,9 @@ export class OrdersService {
     return `MK-${Date.now().toString(36).toUpperCase().slice(-6)}`;
   }
 
-  private async fetchStore(storeId: string | undefined): Promise<StoreRef | null> {
+  private async fetchStore(
+    storeId: string | undefined,
+  ): Promise<StoreRef | null> {
     if (!storeId) return null;
     return this.prisma.store.findUnique({
       where: { id: storeId },
@@ -324,7 +334,8 @@ export class OrdersService {
       id: order.id,
       reference: order.reference ?? "",
       status: STATUS_MAP[order.status] ?? ("NEW" as FrontendStatus),
-      paymentStatus: PAYMENT_MAP[paymentStatus] ?? ("PENDING" as FrontendPaymentStatus),
+      paymentStatus:
+        PAYMENT_MAP[paymentStatus] ?? ("PENDING" as FrontendPaymentStatus),
       paymentMethod: order.paymentMethod as "COD" | "ONLINE",
       placedAt: order.createdAt.toISOString(),
       totals: {
@@ -426,7 +437,12 @@ export class OrdersService {
 
 function storeToRef(store: StoreRef | null) {
   if (!store) return { id: "", name: "Unknown", username: "", logoUrl: null };
-  return { id: store.id, name: store.name, username: store.slug, logoUrl: store.logoUrl };
+  return {
+    id: store.id,
+    name: store.name,
+    username: store.slug,
+    logoUrl: store.logoUrl,
+  };
 }
 
 function money(amount: number) {
@@ -449,7 +465,12 @@ function buildTimeline(
 
   return steps.map((s, i) => ({
     status: s,
-    occurredAt: i === 0 ? createdAt.toISOString() : i <= currentIndex ? createdAt.toISOString() : null,
+    occurredAt:
+      i === 0
+        ? createdAt.toISOString()
+        : i <= currentIndex
+          ? createdAt.toISOString()
+          : null,
     note: null,
   }));
 }

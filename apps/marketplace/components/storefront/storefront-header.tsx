@@ -1,31 +1,50 @@
 "use client";
 
-import type { PublicStore } from "@marketplace/types";
+import type { CreatorProfile } from "@marketplace/types";
 import { Button, InstagramGlyph, cn, toast } from "@marketplace/ui";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, Heart, MapPin } from "lucide-react";
+import { BadgeCheck, Check, Copy, Heart, MapPin } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { pluralize } from "../../lib/format";
+import type { StorefrontDetails } from "../../lib/api/stores";
 import { useWishlist } from "../../lib/state/wishlist";
 import { FollowButton } from "../commerce/follow-button";
 import { StoreHeading } from "./storefront-shell";
 
 /**
- * Storefront masthead.
+ * The creator's masthead.
+ *
+ * One seller, one page: this is both the shop's cover and the creator's
+ * identity, so it carries the verified mark and the three counts alongside the
+ * brand. The handle is plain text rather than a link, because the page it used
+ * to point at is this one.
  *
  * The cover crossfades when it changes, which matters in the seller's live
  * preview — swapping a cover image should feel like a dissolve, not a flash.
  */
-export function StorefrontHeader({ store }: { store: PublicStore }) {
+export function StorefrontHeader({
+  store,
+  creator,
+}: {
+  store: StorefrontDetails;
+  /** Read server-side, so the counts are right on first paint. */
+  creator: CreatorProfile;
+}) {
   const { hasStore, toggleStore, ready } = useWishlist();
   const [copied, setCopied] = useState(false);
   const saved = ready && hasStore(store.username);
 
+  // A seller without a banner gets no band at all, rather than an empty
+  // coloured strip pretending one is loading. It also decides whether the
+  // avatar is pulled up over anything: with no cover there is nothing to
+  // overlap, so it sits in the flow.
+  const cover = store.coverImageUrl;
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(
-        `${window.location.origin}/store/${store.username}`,
+        `${window.location.origin}/creator/${store.username}`,
       );
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
@@ -39,14 +58,14 @@ export function StorefrontHeader({ store }: { store: PublicStore }) {
   return (
     <header>
       {/* Cover ---------------------------------------------------- */}
-      <div
-        className="relative w-full overflow-hidden bg-[var(--store-surface)]"
-        style={{ aspectRatio: "var(--store-cover-aspect)" }}
-      >
-        <AnimatePresence initial={false} mode="popLayout">
-          {store.coverImageUrl ? (
+      {cover ? (
+        <div
+          className="relative w-full overflow-hidden bg-[var(--store-surface)]"
+          style={{ aspectRatio: "var(--store-cover-aspect)" }}
+        >
+          <AnimatePresence initial={false} mode="popLayout">
             <motion.div
-              key={store.coverImageUrl}
+              key={cover}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -54,7 +73,7 @@ export function StorefrontHeader({ store }: { store: PublicStore }) {
               className="absolute inset-0"
             >
               <Image
-                src={store.coverImageUrl}
+                src={cover}
                 alt=""
                 fill
                 priority
@@ -62,17 +81,27 @@ export function StorefrontHeader({ store }: { store: PublicStore }) {
                 className="object-cover"
               />
             </motion.div>
-          ) : null}
-        </AnimatePresence>
-      </div>
+          </AnimatePresence>
+        </div>
+      ) : null}
 
       {/* Identity ------------------------------------------------- */}
       <div className="page-shell">
-        <div className="-mt-12 flex flex-col gap-5 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
+        {/* Only the avatar rides up over the banner. The name used to come
+            with it, which put heading text on top of a photograph nobody
+            chose for legibility — on a busy cover the brand became
+            unreadable. The text now starts below the banner's edge. */}
+        <div
+          className={cn(
+            "flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between",
+            cover ? "pt-4" : "pt-8",
+          )}
+        >
           <div className="flex items-end gap-4">
             <div
               className={cn(
                 "relative h-24 w-24 shrink-0 overflow-hidden border-4 sm:h-28 sm:w-28",
+                cover && "-mt-16 sm:-mt-20",
                 "border-[var(--store-bg)] bg-[var(--store-surface)]",
                 "rounded-[var(--store-radius)]",
                 "motion-safe:transition-[border-radius,border-color] motion-safe:duration-400",
@@ -105,7 +134,17 @@ export function StorefrontHeader({ store }: { store: PublicStore }) {
             </div>
 
             <div className="pb-1">
-              <StoreHeading as="h1">{store.name}</StoreHeading>
+              <StoreHeading as="h1">
+                <span className="inline-flex items-center gap-1.5">
+                  {store.name}
+                  {creator.verified ? (
+                    <BadgeCheck
+                      className="h-[0.7em] w-[0.7em] text-success"
+                      aria-label="Verified seller"
+                    />
+                  ) : null}
+                </span>
+              </StoreHeading>
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--store-muted)]">
                 <span>@{store.username}</span>
                 {store.city ? (
@@ -115,15 +154,21 @@ export function StorefrontHeader({ store }: { store: PublicStore }) {
                   </span>
                 ) : null}
                 <span className="tabular-nums">
+                  {pluralize(creator.postCount, "post")}
+                </span>
+                <span className="tabular-nums">
+                  {pluralize(creator.followerCount, "follower")}
+                </span>
+                <span className="tabular-nums">
                   {pluralize(store.productCount, "product")}
                 </span>
               </p>
+
+              <FollowButton username={store.username} className="mt-3" />
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pb-1">
-            <FollowButton username={store.username} variant="default" />
-
             {store.instagramUsername ? (
               <Button
                 asChild

@@ -7,6 +7,7 @@ import {
   Shield,
   Store,
   User,
+  UserPlus,
 } from "lucide-react";
 
 export type AccountSection =
@@ -52,6 +53,7 @@ export const ACCOUNT_NAV: AccountNavGroup[] = [
     items: [
       { label: "My orders", icon: Package, href: "/account/orders" },
       { label: "Wishlist", icon: Heart, href: "/account/wishlist" },
+      { label: "Following", icon: UserPlus, href: "/account/following" },
     ],
   },
   {

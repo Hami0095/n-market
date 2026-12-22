@@ -16,8 +16,9 @@ import {
   Boxes,
   CircleAlert,
   ExternalLink,
-  PackageCheck,
+  Images,
   Receipt,
+  UserPlus,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -56,6 +57,13 @@ export default function OverviewPage() {
     retry: false,
   });
 
+  // A count, deliberately. Not a chart, not a trend — see the note above.
+  const audience = useQuery({
+    queryKey: ["seller-audience"],
+    queryFn: () => sellerApi.getAudience(),
+    retry: false,
+  });
+
   const firstName = store.data?.name.split(" ")[0];
 
   return (
@@ -91,6 +99,17 @@ export default function OverviewPage() {
                 .replace(/^https?:\/\//, "")}
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
+            {audience.data ? (
+              <>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {audience.data.followerCount === 1
+                    ? "1 follower"
+                    : `${audience.data.followerCount} followers`}
+                </span>
+              </>
+            ) : null}
           </p>
         ) : null}
       </header>
@@ -151,9 +170,9 @@ export default function OverviewPage() {
           {[
             { href: "/products/new", label: "Add a product", icon: Boxes },
             {
-              href: "/products/import",
-              label: "Import from Instagram",
-              icon: PackageCheck,
+              href: "/content",
+              label: "Your Instagram posts",
+              icon: Images,
             },
             { href: "/customers", label: "See your customers", icon: Users },
           ].map(({ href, label, icon: Icon }) => (

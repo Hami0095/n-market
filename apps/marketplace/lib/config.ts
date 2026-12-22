@@ -25,7 +25,7 @@ export const config = {
     process.env.NEXT_PUBLIC_SELLER_PORTAL_URL ?? "http://localhost:3002"
   ).replace(/\/$/, ""),
   storeUrl(username: string): string {
-    return `/store/${encodeURIComponent(username)}`;
+    return `/creator/${encodeURIComponent(username)}`;
   },
   productUrl(slug: string): string {
     return `/product/${encodeURIComponent(slug)}`;

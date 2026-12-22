@@ -3,7 +3,12 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
 
 type Money = { amount: string; currency: "PKR" };
-type StoreRef = { id: string; name: string; username: string; logoUrl: string | null };
+type StoreRef = {
+  id: string;
+  name: string;
+  username: string;
+  logoUrl: string | null;
+};
 
 export type PublicProductQuery = {
   q?: string;
@@ -26,7 +31,10 @@ export class PublicCatalogService {
 
   async listProducts(query: PublicProductQuery) {
     const page = Math.max(1, query.page ?? 1);
-    const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, query.pageSize ?? DEFAULT_PAGE_SIZE));
+    const pageSize = Math.min(
+      MAX_PAGE_SIZE,
+      Math.max(1, query.pageSize ?? DEFAULT_PAGE_SIZE),
+    );
     const skip = (page - 1) * pageSize;
 
     const where = await this.buildWhere(query);
@@ -43,7 +51,9 @@ export class PublicCatalogService {
           images: { orderBy: { position: "asc" }, take: 1 },
           variants: { include: { inventory: true } },
           category: { select: { id: true, name: true } },
-          store: { select: { id: true, name: true, slug: true, logoUrl: true } },
+          store: {
+            select: { id: true, name: true, slug: true, logoUrl: true },
+          },
         },
       }),
       this.prisma.product.count({ where }),
@@ -118,7 +128,9 @@ export class PublicCatalogService {
 
   /* ------------------------------------------------------------------ */
 
-  private async buildWhere(query: PublicProductQuery): Promise<Prisma.ProductWhereInput> {
+  private async buildWhere(
+    query: PublicProductQuery,
+  ): Promise<Prisma.ProductWhereInput> {
     const where: Prisma.ProductWhereInput = {
       active: true,
       store: { active: true },
@@ -155,7 +167,10 @@ export class PublicCatalogService {
       }
       if (query.maxPrice !== undefined) {
         const existing = variantWhere.price as Prisma.DecimalFilter | undefined;
-        variantWhere.price = { ...existing, lte: new Prisma.Decimal(query.maxPrice) };
+        variantWhere.price = {
+          ...existing,
+          lte: new Prisma.Decimal(query.maxPrice),
+        };
       }
       where.variants = { some: variantWhere };
     }
@@ -175,7 +190,9 @@ export class PublicCatalogService {
 
   private buildOrderBy(
     sort?: PublicProductQuery["sort"],
-  ): Prisma.ProductOrderByWithRelationInput | Prisma.ProductOrderByWithRelationInput[] {
+  ):
+    | Prisma.ProductOrderByWithRelationInput
+    | Prisma.ProductOrderByWithRelationInput[] {
     switch (sort) {
       case "PRICE_ASC":
         return { variants: { _count: "asc" } };
@@ -204,7 +221,9 @@ export class PublicCatalogService {
   }
 
   private totalStock(
-    variants: Array<{ inventory: { quantity: number; reserved: number } | null }>,
+    variants: Array<{
+      inventory: { quantity: number; reserved: number } | null;
+    }>,
   ): number {
     return variants.reduce((sum, v) => sum + (v.inventory?.quantity ?? 0), 0);
   }
@@ -219,7 +238,12 @@ export class PublicCatalogService {
     slug: string;
     logoUrl: string | null;
   }): StoreRef {
-    return { id: store.id, name: store.name, username: store.slug, logoUrl: store.logoUrl };
+    return {
+      id: store.id,
+      name: store.name,
+      username: store.slug,
+      logoUrl: store.logoUrl,
+    };
   }
 
   private toCard(
@@ -228,7 +252,7 @@ export class PublicCatalogService {
       slug: string;
       name: string;
       createdAt: Date;
-      images: Array<{ url: string; }>;
+      images: Array<{ url: string }>;
       variants: Array<{
         price: Prisma.Decimal;
         inventory: { quantity: number; reserved: number } | null;
@@ -287,7 +311,9 @@ export class PublicCatalogService {
     store: { id: string; name: string; slug: string; logoUrl: string | null };
   }) {
     const stock = this.totalStock(product.variants);
-    const cheapest = product.variants.length ? this.cheapestVariant(product.variants) : null;
+    const cheapest = product.variants.length
+      ? this.cheapestVariant(product.variants)
+      : null;
 
     const variants = product.variants.map((v) => {
       const qty = v.inventory?.quantity ?? 0;
@@ -313,9 +339,12 @@ export class PublicCatalogService {
       slug: product.slug,
       name: product.name,
       description: product.description ?? "",
-      status: (product.active ? "PUBLISHED" : "ARCHIVED") as "PUBLISHED" | "ARCHIVED",
+      status: (product.active ? "PUBLISHED" : "ARCHIVED") as
+        "PUBLISHED" | "ARCHIVED",
       source: "MANUAL" as const,
-      price: cheapest ? this.money(cheapest.price) : { amount: "0", currency: "PKR" as const },
+      price: cheapest
+        ? this.money(cheapest.price)
+        : { amount: "0", currency: "PKR" as const },
       compareAtPrice: null,
       categoryId: product.categoryId,
       categoryName: product.category?.name ?? null,

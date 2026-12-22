@@ -3,3 +3,41 @@
 Instagram, media storage, email and payment provider implementations are provider interfaces, not direct business dependencies. The local foundation requires no real credentials. A mock payment adapter must never return a successful real transaction; it is for explicit local simulation only.
 
 Webhooks verify provider signatures, persist processing state and are idempotent. Outbound events use retryable delivery and preserve attempts and availability times.
+
+## Instagram
+
+`InstagramProvider` is the boundary. `MetaGraphInstagramProvider` speaks the
+Instagram API with Instagram Login; `UnconfiguredInstagramProvider` stands in
+when the server has no Meta credentials and fails every call with the reason.
+There is deliberately no mock that reports a successful connection: a seller
+acting on a fake "connected" badge would be curating a storefront that nothing
+updates.
+
+The provider holds no seller state. Every call that needs a token takes it as
+an argument, so it can be replaced by a fake in tests without a database.
+
+Three rules govern the integration.
+
+- **The token is the server's alone.** It is encrypted at rest with
+  AES-256-GCM under `CREDENTIAL_ENCRYPTION_KEY`, never returned by an
+  endpoint, never logged, and never placed in a URL that is recorded. Without a
+  key the API refuses to connect an account rather than storing a token
+  weakly.
+- **Media is mirrored, never linked.** Instagram's CDN URLs are signed and
+  expire, so storing one gives a seller a storefront whose pictures break
+  within days. Bytes are fetched once, checked for type and size, and written
+  to our own storage. Downloads are restricted to Instagram's own hosts, so a
+  tampered media URL cannot turn a sync into a request against an arbitrary
+  server.
+- **A sync never publishes.** Posts arrive as `PENDING`. What a customer sees
+  changes only when the seller says so.
+- **Photos only.** There is no `VIDEO` content kind. Video and reels are
+  skipped with a reason the seller can see, and `thumbnail_url` is not
+  requested at all — a still frame pulled from a video is not the seller's
+  photography, and a kind the sync cannot mirror is one every reader must
+  handle and no writer can produce.
+
+OAuth `state` is a single-use row in `instagram_oauth_states`, not a cookie, so
+the callback can prove the redirect belongs to a flow this server started, for
+this store, and has not been replayed. The callback redirects only to the
+configured portal origin — never to a value taken from the request.

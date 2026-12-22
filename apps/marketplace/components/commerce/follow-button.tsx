@@ -3,7 +3,11 @@
 import { Button, cn } from "@marketplace/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserPlus, UserCheck } from "lucide-react";
-import { followStore, getFollowStatus, unfollowStore } from "../../lib/api/stores";
+import {
+  followStore,
+  getFollowStatus,
+  unfollowStore,
+} from "../../lib/api/stores";
 
 type Props = {
   username: string;
@@ -12,7 +16,11 @@ type Props = {
   className?: string;
 };
 
-export function FollowButton({ username, variant = "default", className }: Props) {
+export function FollowButton({
+  username,
+  variant = "default",
+  className,
+}: Props) {
   const queryClient = useQueryClient();
   const key = ["follow", username];
 

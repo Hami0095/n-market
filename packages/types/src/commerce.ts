@@ -80,7 +80,7 @@ export type ProductCard = {
 export type StoreRef = {
   id: string;
   name: string;
-  /** The storefront's public handle, used in `/store/[username]`. */
+  /** The storefront's public handle, used in `/creator/[username]`. */
   username: string;
   logoUrl: string | null;
 };

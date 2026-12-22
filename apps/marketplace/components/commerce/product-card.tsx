@@ -25,7 +25,7 @@ const BADGE_LABEL: Record<NonNullable<ProductCardData["badge"]>, string> = {
  * Product card.
  *
  * The image links to the product page. The seller handle row below the image
- * links to the store page — the two are separate interactive elements so a
+ * links to that seller's page — the two are separate interactive elements so a
  * tap on the handle never navigates to the product.
  */
 export function ProductCard({
@@ -95,11 +95,11 @@ export function ProductCard({
         </div>
       </Link>
 
-      {/* ---- seller handle → store page ---- */}
+      {/* ---- seller handle → creator page ---- */}
       {showStore ? (
         <div className="mt-3 flex items-center gap-2">
           <Link
-            href={`/store/${product.store.username}`}
+            href={`/creator/${product.store.username}`}
             className="flex min-w-0 flex-1 items-center gap-2 group/seller"
           >
             <Avatar size="xs" shape="circle">

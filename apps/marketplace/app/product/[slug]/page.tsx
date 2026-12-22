@@ -116,7 +116,12 @@ export default async function ProductPage({ params }: PageProps) {
                       <AvatarImage src={product.store.logoUrl} alt="" />
                     ) : null}
                     <AvatarFallback>
-                      {product.store.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? "").join("")}
+                      {product.store.name
+                        .trim()
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((w) => w[0] ?? "")
+                        .join("")}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
@@ -129,7 +134,7 @@ export default async function ProductPage({ params }: PageProps) {
                   </div>
                 </div>
                 <Button asChild variant="outline" size="sm" className="mt-4">
-                  <Link href={`/store/${product.store.username}`}>
+                  <Link href={`/creator/${product.store.username}`}>
                     Visit storefront
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>

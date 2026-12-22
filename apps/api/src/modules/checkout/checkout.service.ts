@@ -22,7 +22,11 @@ export class CheckoutService {
   constructor(private readonly prisma: PrismaService) {}
 
   async quote(input: {
-    lines: Array<{ productId: string; variantId: string | null; quantity: number }>;
+    lines: Array<{
+      productId: string;
+      variantId: string | null;
+      quantity: number;
+    }>;
     city: string;
     paymentMethod: string;
   }) {
@@ -32,9 +36,15 @@ export class CheckoutService {
   }
 
   async priceLines(
-    lines: Array<{ productId: string; variantId: string | null; quantity: number }>,
+    lines: Array<{
+      productId: string;
+      variantId: string | null;
+      quantity: number;
+    }>,
   ): Promise<PricedLine[]> {
-    const explicitIds = lines.map((l) => l.variantId).filter((id): id is string => !!id);
+    const explicitIds = lines
+      .map((l) => l.variantId)
+      .filter((id): id is string => !!id);
     const productIdsNoVariant = lines
       .filter((l) => !l.variantId)
       .map((l) => l.productId);
@@ -54,9 +64,19 @@ export class CheckoutService {
             slug: true,
             name: true,
             active: true,
-            images: { orderBy: { position: "asc" }, take: 1, select: { url: true } },
+            images: {
+              orderBy: { position: "asc" },
+              take: 1,
+              select: { url: true },
+            },
             store: {
-              select: { id: true, name: true, slug: true, logoUrl: true, active: true },
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                logoUrl: true,
+                active: true,
+              },
             },
           },
         },
@@ -68,14 +88,20 @@ export class CheckoutService {
       if (line.variantId) {
         variant = variants.find((v) => v.id === line.variantId);
       } else {
-        const candidates = variants.filter((v) => v.productId === line.productId);
-        variant = candidates.reduce<(typeof variants)[0] | undefined>((min, v) => {
-          if (!min || v.price.lessThan(min.price)) return v;
-          return min;
-        }, undefined);
+        const candidates = variants.filter(
+          (v) => v.productId === line.productId,
+        );
+        variant = candidates.reduce<(typeof variants)[0] | undefined>(
+          (min, v) => {
+            if (!min || v.price.lessThan(min.price)) return v;
+            return min;
+          },
+          undefined,
+        );
       }
 
-      if (!variant) throw new BadRequestException("One or more items are unavailable.");
+      if (!variant)
+        throw new BadRequestException("One or more items are unavailable.");
       if (!variant.product.active || !variant.product.store.active) {
         throw new BadRequestException(
           `${variant.product.name} is no longer available.`,
@@ -135,10 +161,16 @@ export class CheckoutService {
 }
 
 function variantNameFrom(attributes: Prisma.JsonValue): string | null {
-  if (!attributes || typeof attributes !== "object" || Array.isArray(attributes)) {
+  if (
+    !attributes ||
+    typeof attributes !== "object" ||
+    Array.isArray(attributes)
+  ) {
     return null;
   }
-  const values = Object.values(attributes as Record<string, string>).filter(Boolean);
+  const values = Object.values(attributes as Record<string, string>).filter(
+    Boolean,
+  );
   return values.length > 0 ? values.join(" / ") : null;
 }
 

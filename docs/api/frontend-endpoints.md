@@ -121,34 +121,119 @@ with that reason. Cash on delivery is the only enabled method.
 
 ### Seller portal
 
-| Method           | Path                               | Returns                                                                                                                        |
-| ---------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| GET POST         | `/seller/products`                 | List and create.                                                                                                               |
-| GET PATCH DELETE | `/seller/products/:id`             |                                                                                                                                |
-| PATCH            | `/seller/store/appearance`         | `StoreAppearance`.                                                                                                             |
-| PATCH            | `/seller/store/business`           | Contact, delivery and policies.                                                                                                |
-| POST             | `/seller/store/publish`            | `{ published: boolean }`.                                                                                                      |
-| POST             | `/seller/store/:kind`              | Multipart upload for `logo` / `cover`. No image storage is connected yet.                                                      |
-| GET              | `/seller/orders`                   | `Paginated<OrderSummary>`.                                                                                                     |
-| GET              | `/seller/orders/:reference`        | `OrderDetail`.                                                                                                                 |
-| PATCH            | `/seller/orders/:reference/status` | Status transition; `DISPATCHED` carries courier and tracking. The server, not the client, decides which transitions are legal. |
-| GET              | `/seller/customers`                | `Paginated<SellerCustomer>`.                                                                                                   |
-| GET              | `/seller/customers/:id`            | `SellerCustomerDetail`.                                                                                                        |
+| Method           | Path                               | Returns                                                                                                                                                                                                                                    |
+| ---------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET POST         | `/seller/products`                 | List and create.                                                                                                                                                                                                                           |
+| GET PATCH DELETE | `/seller/products/:id`             |                                                                                                                                                                                                                                            |
+| PATCH            | `/seller/store/appearance`         | `StoreAppearance`.                                                                                                                                                                                                                         |
+| PATCH            | `/seller/store/business`           | Contact, delivery and policies.                                                                                                                                                                                                            |
+| POST             | `/seller/store/publish`            | `{ published: boolean }`.                                                                                                                                                                                                                  |
+| POST             | `/seller/store/:kind`              | Multipart upload, field `file`, 5 MB cap, seller role required. `logo` persists to `Store.logoUrl` (filed under `store-logos`); `cover` persists to `Store.coverImageUrl` (filed under `store-covers`). Both return the full seller store. |
+| GET              | `/seller/orders`                   | `Paginated<OrderSummary>`.                                                                                                                                                                                                                 |
+| GET              | `/seller/orders/:reference`        | `OrderDetail`.                                                                                                                                                                                                                             |
+| PATCH            | `/seller/orders/:reference/status` | Status transition; `DISPATCHED` carries courier and tracking. The server, not the client, decides which transitions are legal.                                                                                                             |
+| GET              | `/seller/customers`                | `Paginated<SellerCustomer>`.                                                                                                                                                                                                               |
+| GET              | `/seller/customers/:id`            | `SellerCustomerDetail`.                                                                                                                                                                                                                    |
 
 Customer scoping is a **server** responsibility. The frontend cannot filter
 another seller's customers out, and must never be relied on to.
 
 ### Instagram
 
+Implemented, over the Instagram API with Instagram Login.
+
 | Method | Path                    | Returns                                                                                                                                        |
 | ------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/instagram/connection` | `InstagramConnection`.                                                                                                                         |
-| POST   | `/instagram/connect`    | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser.                                                     |
-| GET    | `/instagram/posts`      | `InstagramPost[]`. Captions only: a post carries no reliable price, stock or variants, and those fields are deliberately absent from the type. |
-| POST   | `/instagram/import`     | Creates drafts the seller must confirm before publishing.                                                                                      |
+| GET    | `/instagram/connection` | `InstagramConnection`. Reports `NOT_CONNECTED` with a reason when the server has no Meta credentials — never a fabricated connection.          |
+| POST   | `/instagram/connect`    | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser. Not delegable: only the seller may grant access.    |
+| GET    | `/instagram/callback`   | Meta's redirect target. Unauthenticated by necessity; the server-minted `state` proves which store the redirect belongs to. Redirects back.    |
+| DELETE | `/instagram/connection` | `{ success: true }`. Curated content stays — disconnecting must not silently empty a live profile.                                             |
+| POST   | `/instagram/sync`       | `InstagramSyncResult`. Pulls recent photo posts into the content library as **pending**; a sync never publishes anything to a storefront.      |
+| GET    | `/instagram/posts`      | `InstagramPost[]`. Captions and pictures only: a post carries no reliable price, stock or variants, and those fields are absent from the type. |
+| POST   | `/instagram/import`     | Creates drafts from Instagram media ids. The seller supplies price and stock before anything can be published.                                 |
 
-Access tokens stay on the server. The frontend never receives, stores or logs
-one.
+Access tokens stay on the server. They are encrypted at rest with
+`CREDENTIAL_ENCRYPTION_KEY` (AES-256-GCM), and the frontend never receives,
+stores or logs one. With no key configured the API refuses to connect an
+account rather than storing a token in plaintext.
+
+Media is **mirrored**, not linked. Instagram's CDN URLs are signed and carry an
+expiry, so a stored `scontent…cdninstagram.com` link is a picture that breaks
+within days. Every synced image is copied into our own storage and the stored
+`url` is always ours.
+
+**Photos only.** Videos and reels are not brought in, and `thumbnail_url` is
+not even requested — a video's still frame is not the seller's photography. A
+video post comes back in `skipped` with that reason rather than disappearing, so
+"checked N posts" stays truthful. A carousel that mixes photos and video is
+brought in on its photos.
+
+### Followers
+
+| Method | Path                      | Returns                                                                                                         |
+| ------ | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| GET    | `/stores/:slug/followers` | `{ followerCount }`. **Public** — a creator page renders for signed-out visitors, who should still see it.      |
+| GET    | `/stores/:slug/follow`    | `{ following, followerCount }` — whether _this_ customer follows the store, plus the count. Requires a session. |
+| POST   | `/stores/:slug/follow`    | Same shape. Idempotent: a second tap changes nothing rather than erroring.                                      |
+| DELETE | `/stores/:slug/follow`    | Same shape. Also idempotent.                                                                                    |
+| GET    | `/me/following`           | `FollowedStore[]`, most recently followed first, with each store's visible-post count.                          |
+| GET    | `/seller/audience`        | `{ followerCount }` — the seller's own count, and nothing else about who follows them.                          |
+
+The count is `count(*)` over the follow rows on every read. There is no stored
+total to drift, and no path that reports a figure nobody produced. An inactive
+store cannot be followed.
+
+Following is **not** the wishlist's saved stores: that lives in the browser and
+is private to the device. Following is account-level and counts toward what the
+seller sees.
+
+### Store content
+
+The seller's content library — the posts on their public profile. Content is
+not catalogue: a post holds pictures and words and links to products the seller
+has tagged. Prices are read from those products at request time and never
+copied onto a post.
+
+| Method | Path                                | Returns                                                                                                       |
+| ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| GET    | `/seller/content`                   | `StoreContentLibrary` — posts plus counts, including how many visible posts have nothing tagged.              |
+| GET    | `/seller/content/:id`               | `StoreContentPost`.                                                                                           |
+| PATCH  | `/seller/content/:id`               | Headline, caption and visibility. Clearing the caption falls back to Instagram's own wording, not to nothing. |
+| PUT    | `/seller/content/:id/products`      | Replaces the tagged set, in order. An id from another store is rejected, never silently dropped.              |
+| POST   | `/seller/content/visibility`        | `{ updated }` — bulk show or hide.                                                                            |
+| POST   | `/seller/content/order`             | `{ updated }` — the manual order of the profile grid.                                                         |
+| POST   | `/seller/content/drafts`            | Turns posts into unpublished drafts. Requires `PRODUCT_CREATE`, because it writes to the catalogue.           |
+| DELETE | `/seller/content/:id`               | 204. Mirrored files are left in place: a product image or an order snapshot may point at the same file.       |
+| GET    | `/stores/:username/content`         | `PublicContentPost[]`. Visible posts only, and only tags for products that are actually purchasable.          |
+| GET    | `/stores/:username/content/:postId` | One `PublicContentPost`, for its own shareable page. A hidden post is a 404, not an empty shell.              |
+
+Seller endpoints accept `onBehalfOf` under a `STORE_CONTENT_MANAGE` grant.
+Connecting and disconnecting Instagram deliberately do not — handing over
+credentials is the seller's own act.
+
+A cross-creator feed ordered by who the buyer follows is **not** here — that is
+another developer's branch. A working implementation is parked on
+`backup/feed-follow-preference` in case it is needed as a patch.
+
+### Creators
+
+A seller read identity-first. The storefront answers "what can I buy here?";
+these answer "who is this, and what have they made?".
+
+| Method | Path                  | Returns                                                                                                      |
+| ------ | --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| GET    | `/creators`           | `CreatorSummary[]`; query: `limit` (max 24), `exclude`. Creators who actually have posts, newest first.      |
+| GET    | `/creators/:username` | `CreatorProfile` — identity plus three counted figures: posts on the profile, followers, published products. |
+
+Both are public and unauthenticated. Whether the viewer follows a creator comes
+from the follow endpoints, so a signed-out visitor is never asked to
+authenticate to read a public page.
+
+There is deliberately no view count, like count or engagement rate in
+`CreatorProfile`. This platform records none of them, so no field exists that
+could be filled with a plausible number. `/creators` is ordered by join date,
+not by a score — nothing here is ranked or personalised, and the UI calls it
+"Other sellers", never "Suggested for you".
 
 ### Administration
 
