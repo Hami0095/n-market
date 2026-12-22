@@ -62,6 +62,27 @@ export class AuthController {
     return { user: result.user };
   }
 
+  @Post("google")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async googleAuth(
+    @Body() body: { token: string },
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.auth.googleAuth(
+      body.token,
+      request.headers["user-agent"],
+    );
+    setAuthCookies(
+      response,
+      result.accessToken,
+      result.accessExpiresAt,
+      result.refreshToken,
+      result.refreshExpiresAt,
+    );
+    return { user: result.user };
+  }
+
   @Post("refresh")
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async refresh(
