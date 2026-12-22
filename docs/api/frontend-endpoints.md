@@ -140,7 +140,9 @@ another seller's customers out, and must never be relied on to.
 
 ### Instagram
 
-Implemented, over the Instagram API with Instagram Login.
+Implemented, over the Instagram API with **Unified Login** — the only setup a
+newly created Meta app can configure, and the one Meta recommends. See
+`docs/architecture/integration-architecture.md` for what that changed.
 
 | Method | Path                             | Returns                                                                                                                                                       |
 | ------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -172,15 +174,13 @@ code path in the import. A public page shows an imported bio or photo only
 where the seller switched it on, and switching it off restores their own text
 immediately, because their own text was never replaced.
 
-Meta documents these profile fields for **Instagram API with Instagram Login**:
-`id`, `user_id`, `username`, `name`, `account_type`, `profile_picture_url`,
-`followers_count`, `follows_count`, `media_count`. **`biography` is not among
-them** — it appears only in the generic IG User reference, whose examples use
-Facebook Login. Graph rejects an entire request when `fields` names something
-the node does not support, so the bio is requested in a second call whose
-failure is tolerated and reported as an unavailable field. Whether it is
-actually served under this login type has not been verified against a live
-authorized account.
+Profile fields come from Meta's IG User node on `graph.facebook.com`:
+`id`, `username`, `name`, `biography`, `profile_picture_url`,
+`followers_count`, `follows_count`, `media_count`. `biography` is documented
+here with a worked example, so it is read in the same request as the rest.
+**`account_type` does not exist on this node** and is never requested or
+reported as withheld. None of this has been verified against a live authorized
+account — no Meta app is configured on this server yet.
 
 The profile photo is **mirrored like any other media**, into the
 `instagram-profile` namespace, through the same host, content-type and size

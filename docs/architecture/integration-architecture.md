@@ -7,7 +7,7 @@ Webhooks verify provider signatures, persist processing state and are idempotent
 ## Instagram
 
 `InstagramProvider` is the boundary. `MetaGraphInstagramProvider` speaks the
-Instagram API with Instagram Login; `UnconfiguredInstagramProvider` stands in
+Instagram API with **Unified Login**; `UnconfiguredInstagramProvider` stands in
 when the server has no Meta credentials and fails every call with the reason.
 There is deliberately no mock that reports a successful connection: a seller
 acting on a fake "connected" badge would be curating a storefront that nothing
@@ -50,40 +50,70 @@ Three rules govern the integration.
   photography, and a kind the sync cannot mirror is one every reader must
   handle and no writer can produce.
 
-### Connecting a real Meta app
+### Why Unified Login
 
-The credentials this server needs are the **Instagram** app ID and secret, from
-App Dashboard → Instagram → API setup with Instagram login → Business login
-settings. They are not the Meta app ID shown at the top of the dashboard, which
-is a different number; Business Login for Instagram authenticates against the
-Instagram one, and passing the Meta one gets the authorize call rejected with
-nothing diagnosable. `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` are the
-accurate names and are read first; `META_APP_ID` / `META_APP_SECRET` still work.
+This integration first spoke Instagram API with **Instagram Login**. It cannot:
+Meta states that newly created apps can't set up that API at all, so the
+dashboard offers no "API setup with Instagram login" on a fresh app. Unified
+Login is what Meta recommends for new integrations and is the only setup new
+features ship on. Facebook Login was the other option and was rejected because
+it requires the seller's Instagram account to be linked to a Facebook Page —
+a condition many small sellers do not meet.
 
-What the Meta app itself needs:
+What changed at the boundary, all inside one provider file:
 
-- To be a **Business** type app. The Instagram product cannot be added to any
-  other kind, and converting is not possible — a non-Business app has to be
-  recreated.
-- The **Instagram** product added, with "API setup with Instagram login".
-- A **Redirect URL** under Business login settings matching `META_REDIRECT_URI`
-  exactly, `/v1` prefix included. The dashboard sometimes appends a trailing
-  slash, so check what it saved. Meta's documentation does not state whether a
-  plain `http://localhost` URL is accepted and every example it publishes is
-  HTTPS; if the dashboard refuses one, an HTTPS tunnel in front of the API is
-  the only change needed.
-- A **professional** Instagram account (Business or Creator) to connect. No
-  linked Facebook Page is required for this login type.
-- With only Standard Access — the default — the account must hold a role on the
-  app. Advanced Access, for sellers with no role, needs App Review and Business
-  Verification.
+|             | Instagram Login                              | Unified Login                                |
+| ----------- | -------------------------------------------- | -------------------------------------------- |
+| Authorize   | `instagram.com/oauth/authorize` with `scope` | `facebook.com/dialog/oauth` with `config_id` |
+| Credentials | Instagram app ID/secret                      | **Meta** app ID/secret                       |
+| Host        | `graph.instagram.com`                        | `graph.facebook.com`                         |
+| Account     | `/me`                                        | `/me/assigned_instagram_accounts`            |
+| Token       | Instagram User token, refreshable            | Business Integration System User token       |
+| Permission  | `instagram_business_basic`                   | `instagram_basic`                            |
 
-Meta documents `GET /me` and the token exchange as answering
-`{"data": [ { … } ]}`, while both have historically answered with a flat object,
-and the documented example is not valid JSON. The provider accepts either for
-single-object calls and deliberately does not unwrap collection responses — a
-seller with exactly one post would otherwise have their media list flattened
-into that post.
+Consequences worth knowing:
+
+- **`/me` is not the seller.** The token belongs to the client's business
+  portfolio, so `/me` is a system user with no media and no profile. Every read
+  resolves the Instagram account id first and addresses it directly. A seller
+  who shares more than one account has the first taken, recorded by id; the
+  rest are ignored rather than guessed between.
+- **No `scope`.** Permissions come from the dashboard configuration named by
+  `META_LOGIN_CONFIG_ID`. Every permission left in that configuration has to
+  clear App Review before a seller without a role on the app can connect, so
+  the configuration should hold `instagram_basic` and nothing more than it must.
+- **No token refresh.** Unified Login issues an authorization-code grant only,
+  and renewing a system user token needs the BISU Token Management API with
+  `business_management` — far more access than this reads. The configured
+  default never expires; a token that has been set to expire is not renewed
+  behind the seller's back, it asks them to connect again.
+- **`account_type` does not exist** on Meta's IG User node. Nothing reads it,
+  and it is not reported as a field Meta withheld — it was never there to
+  withhold. Meta enforces the business/creator requirement at authorization.
+- **`biography` is documented here**, with a worked example, unlike on the
+  Instagram Login node. It is read in the same request as everything else.
+- **`caption` carries an "Instagram API with Facebook Login only" note** on
+  Meta's IG Media reference. That note may be stale, but Graph rejects a whole
+  request over an unsupported field, so the media page is fetched with
+  `caption` and, if refused, once more without it. Posts then arrive with no
+  caption and the seller is told, rather than the library coming back empty.
+- **`appsecret_proof`** accompanies every token-bearing call, so an app that
+  turns on "require app secret proof" keeps working. It is an HMAC of the
+  token; the secret itself is never sent.
+
+Setup gates, all of them real blockers:
+
+- A **business portfolio must own the app** — the "API setup with Unified
+  login" tab appears only then.
+- The configuration needs the **"Instagram Login Compatible"** label, or the
+  seller is never offered the Instagram option.
+- The redirect URL **must be HTTPS**. `http://localhost` will not do; local
+  development needs an HTTPS tunnel in front of the API.
+- Test users are not supported. Invite your own account as an **Instagram
+  Tester** and accept from Instagram web, under Settings → Website permissions
+  → Apps and websites → Tester Invites.
+- Standard Access serves only accounts holding a role on the app. Anything
+  wider needs **App Review and Business Verification**, and Live mode.
 
 OAuth `state` is a single-use row in `instagram_oauth_states`, not a cookie, so
 the callback can prove the redirect belongs to a flow this server started, for
