@@ -122,19 +122,12 @@ export default function CheckoutPage() {
       });
 
       if (values.paymentMethod === "ONLINE") {
-        // Hand off to the provider. We do not mark this order paid — the
-        // server does, after verifying with the provider directly.
-        const session = await paymentsApi.startPayment({
-          orderReference: order.reference,
-          method: "ONLINE",
-        });
-        if (session.redirectUrl) {
-          window.location.assign(session.redirectUrl);
-          return;
-        }
-        setSubmitError(
-          "The payment provider didn't give us somewhere to send you. Your order was not placed.",
-        );
+        // The order exists and is unpaid. Payment happens on its own page,
+        // which starts the payment and collects the card inside Stripe's
+        // iframe. The cart is kept until the card is accepted there, so a
+        // customer who abandons payment still has their basket.
+        toast.success("Order created", { description: order.reference });
+        router.push(`/checkout/pay/${order.reference}`);
         return;
       }
 

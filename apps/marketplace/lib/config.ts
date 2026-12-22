@@ -20,6 +20,16 @@ export const config = {
    * so a broken production API surfaces as an error rather than fake data.
    */
   useMockFallback: process.env.NEXT_PUBLIC_ENABLE_MOCKS === "true",
+  /**
+   * Stripe's publishable key, or null when none is configured.
+   *
+   * Publishable keys are designed to be public; the secret key stays on the
+   * API and never reaches this bundle. Null is meaningful: online payment is
+   * offered only when a key exists, so an unconfigured deployment shows the
+   * option as unavailable rather than failing at the last step of checkout.
+   */
+  stripePublishableKey:
+    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || null,
   /** The seller portal is a separate application on its own origin. */
   sellerPortalUrl: (
     process.env.NEXT_PUBLIC_SELLER_PORTAL_URL ?? "http://localhost:3002"

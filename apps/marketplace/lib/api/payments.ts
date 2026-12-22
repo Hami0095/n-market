@@ -1,67 +1,72 @@
 import type { OrderDetail, PaymentMethod } from "@marketplace/types";
+import { config } from "../config";
 import { api } from "./client";
 
 /**
  * Payment boundary.
  *
  * The frontend NEVER determines whether a payment succeeded. It starts a
- * payment session, hands the customer to the provider, and then asks the
- * server what happened. Payment status is read only from the server, which
- * verifies it against the provider directly.
- *
- * No payment provider is connected yet. `startPayment` will fail until the
- * backend implements `POST /payments/session`.
+ * payment, lets the provider collect the card, and then asks the server what
+ * happened. A provider telling the browser "succeeded" is not proof: only the
+ * server's answer is, and the server verifies it against the provider.
  */
 
-export type PaymentSession = {
-  /** Server-generated identifier used to poll for the outcome. */
-  sessionId: string;
+/** What the browser must do to finish paying. */
+export type ClientAction =
+  | { kind: "NONE" }
+  | { kind: "REDIRECT"; url: string }
   /**
-   * Where to send the customer to authorise the payment. Null for Cash on
-   * Delivery, which needs no redirect.
+   * Confirm in the browser with the provider's SDK. `clientSecret` is scoped
+   * to this one payment and is meant to be public; it is not an API key.
    */
-  redirectUrl: string | null;
-  provider: string;
-  expiresAt: string;
-};
+  | { kind: "CONFIRM"; clientSecret: string };
 
-export type PaymentOutcome = {
-  /** Mirrors the order's payment status as the SERVER sees it. */
-  status: OrderDetail["paymentStatus"];
-  /** Set when the provider declined or the session expired. */
-  failureReason: string | null;
+export type PaymentIntent = {
+  orderId: string;
+  /** The provider's reference for this attempt. */
+  reference: string;
+  status: "PENDING";
+  clientAction: ClientAction;
 };
-
-/** Starts a payment for an order the server has already created. */
-export function startPayment(input: {
-  orderReference: string;
-  method: PaymentMethod;
-}): Promise<PaymentSession> {
-  return api.request<PaymentSession>("/payments/session", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-}
 
 /**
- * Reads the verified outcome of a payment.
+ * Starts payment for an order the server already created.
  *
- * Call this after the customer returns from the provider. A redirect back to
- * the app is not proof of payment — only this response is, and it reflects the
- * server's own verification with the provider.
+ * Sends no amount. The server charges what the order says it costs, so a
+ * tampered client cannot change the price.
  */
-export function getPaymentOutcome(sessionId: string): Promise<PaymentOutcome> {
-  return api.request<PaymentOutcome>(
-    `/payments/session/${encodeURIComponent(sessionId)}`,
+export function startPayment(orderId: string): Promise<PaymentIntent> {
+  return api.request<PaymentIntent>(
+    `/payments/orders/${encodeURIComponent(orderId)}/intent`,
+    { method: "POST" },
   );
 }
 
-/** Payment methods the platform intends to support, for rendering the choice. */
+/**
+ * Reads the order's payment status as the SERVER sees it.
+ *
+ * Used after the provider says it is done. The server only moves an order to
+ * PAID once the provider's signed webhook confirms it, so this can legitimately
+ * still read PENDING for a few seconds after a successful card confirmation.
+ */
+export async function readPaymentStatus(
+  reference: string,
+): Promise<OrderDetail["paymentStatus"]> {
+  const order = await api.request<OrderDetail>(
+    `/orders/${encodeURIComponent(reference)}`,
+  );
+  return order.paymentStatus;
+}
+
+/** True when this deployment can actually take a card. */
+export const onlinePaymentAvailable = config.stripePublishableKey !== null;
+
+/** Payment methods, for rendering the choice. */
 export const paymentMethods: Array<{
   value: PaymentMethod;
   label: string;
   description: string;
-  /** False until the provider integration is live. */
+  /** False when nothing behind this option can take money. */
   enabled: boolean;
 }> = [
   {
@@ -73,9 +78,9 @@ export const paymentMethods: Array<{
   },
   {
     value: "ONLINE",
-    label: "Card or wallet",
+    label: "Card",
     description:
-      "Debit card, credit card, JazzCash or Easypaisa. Payment is confirmed by our server before your order is sent to the seller.",
-    enabled: false,
+      "Your card is handled by Stripe and never touches this site. Your order is sent to the seller once our server has confirmed the payment with Stripe.",
+    enabled: onlinePaymentAvailable,
   },
 ];

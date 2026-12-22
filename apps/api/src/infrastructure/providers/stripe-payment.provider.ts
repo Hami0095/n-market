@@ -99,10 +99,15 @@ export class StripePaymentProvider implements PaymentProvider {
         { idempotencyKey: `order-${orderId}` },
       );
 
+      if (!intent.client_secret)
+        throw new PaymentProviderError(
+          "Stripe returned a payment intent with no client secret",
+        );
+
       return {
         providerReference: intent.id,
         status: "PENDING",
-        clientAction: { kind: "NONE" },
+        clientAction: { kind: "CONFIRM", clientSecret: intent.client_secret },
       };
     } catch (error) {
       throw this.translate(error);

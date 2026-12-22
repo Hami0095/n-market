@@ -59,10 +59,17 @@ export type PaymentIntentResult = {
   providerReference: string;
   status: "PENDING";
   /**
-   * Anything the client needs to complete the payment, such as a redirect
-   * target or a client secret. Never a secret belonging to this server.
+   * What the client needs to finish paying.
+   *
+   * `CONFIRM` carries the provider's client secret for this one payment. That
+   * is scoped to this payment and is meant for the browser; it is not a
+   * credential of this server's, and no key, webhook secret or account
+   * identifier is ever placed here.
    */
-  clientAction: { kind: "NONE" } | { kind: "REDIRECT"; url: string };
+  clientAction:
+    | { kind: "NONE" }
+    | { kind: "REDIRECT"; url: string }
+    | { kind: "CONFIRM"; clientSecret: string };
 };
 
 export type PaymentStatusResult = {
