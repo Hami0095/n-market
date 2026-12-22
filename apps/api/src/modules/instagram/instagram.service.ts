@@ -16,6 +16,8 @@ import { randomBytes } from "node:crypto";
 import type {
   InstagramConnection,
   InstagramPost,
+  InstagramProfileImport,
+  InstagramProfileState,
   InstagramSyncResult,
 } from "@marketplace/types";
 import { SecretCipherService } from "../../common/crypto/secret-cipher.service";
@@ -27,6 +29,7 @@ import {
 import {
   INSTAGRAM_PROVIDER,
   InstagramAuthError,
+  type InstagramProfile,
   type InstagramProvider,
   type InstagramRemoteMedia,
 } from "../../infrastructure/providers/instagram-provider.interface";
@@ -228,6 +231,20 @@ export class InstagramService {
       data: { instagramUsername: profile.username },
     });
 
+    // Bring the profile across straight away, but never let it cost the
+    // connection: the seller has already granted access, and failing the whole
+    // flow over a bio would send them back through consent for nothing.
+    try {
+      await this.storeProfile(account.storeId, profile);
+    } catch (error) {
+      this.logger.warn(
+        `Instagram connected for store ${account.storeId}, but the profile ` +
+          `could not be imported: ${
+            error instanceof Error ? error.message : "unknown error"
+          }`,
+      );
+    }
+
     this.logger.log(
       `Instagram connected for store ${account.storeId} as @${profile.username}`,
     );
@@ -239,6 +256,11 @@ export class InstagramService {
    *
    * Content already in the library stays: the seller curated it, and some of it
    * is on their storefront. Deleting it here would silently empty a live page.
+   *
+   * The imported profile stays for the same reason. A seller who opted their
+   * Instagram bio onto their page and then let a token lapse should not find
+   * the page rewritten; they can turn the choice off themselves, and their own
+   * store name, bio and logo were never overwritten in the first place.
    */
   async disconnect(storeId: string) {
     await this.prisma.instagramAccount.deleteMany({ where: { storeId } });
@@ -246,6 +268,189 @@ export class InstagramService {
       where: { storeId, consumedAt: null },
     });
     return { success: true as const };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Profile                                                            */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * What the portal shows on its profile card: the connection and whatever
+   * was last imported.
+   *
+   * The two are reported together because neither means much alone — an
+   * imported profile with a lapsed connection is stale, and a live connection
+   * with nothing imported has not been synced yet.
+   */
+  async getProfileState(storeId: string): Promise<InstagramProfileState> {
+    const [connection, profile] = await Promise.all([
+      this.getConnection(storeId),
+      this.prisma.storeInstagramProfile.findUnique({ where: { storeId } }),
+    ]);
+    return { connection, profile: profile && toProfileImport(profile) };
+  }
+
+  /**
+   * Re-reads the profile from Instagram.
+   *
+   * The seller's opt-in choices survive: a sync updates what Instagram said,
+   * never what the seller decided to do with it. A choice that points at a
+   * field Meta has stopped returning is turned off here, because leaving it on
+   * would claim the public page is showing something it cannot.
+   */
+  async syncProfile(storeId: string): Promise<InstagramProfileImport> {
+    const { account, accessToken } = await this.authorize(storeId);
+
+    let profile: InstagramProfile;
+    try {
+      profile = await this.instagram.fetchProfile(accessToken);
+    } catch (error) {
+      await this.recordFailure(account.id, error);
+      throw error;
+    }
+
+    const stored = await this.storeProfile(storeId, profile);
+
+    await this.prisma.instagramAccount.update({
+      where: { id: account.id },
+      data: {
+        username: profile.username,
+        state: InstagramAccountState.CONNECTED,
+        stateMessage: null,
+      },
+    });
+
+    return stored;
+  }
+
+  /**
+   * Records the seller's decision about what appears in public.
+   *
+   * Opting into a field Instagram did not return is refused rather than stored
+   * as a choice that does nothing: the seller would see the switch on and the
+   * page unchanged, and conclude the page is broken.
+   */
+  async setProfilePreferences(
+    storeId: string,
+    preferences: { useBiography?: boolean; usePicture?: boolean },
+  ): Promise<InstagramProfileImport> {
+    const existing = await this.prisma.storeInstagramProfile.findUnique({
+      where: { storeId },
+    });
+    if (!existing) {
+      throw new NotFoundException(
+        "Bring your Instagram profile in before choosing what to show.",
+      );
+    }
+
+    if (preferences.useBiography === true && !existing.biography) {
+      throw new BadRequestException(
+        "Instagram did not give us a bio for this account, so there is " +
+          "nothing to show.",
+      );
+    }
+    if (preferences.usePicture === true && !existing.pictureUrl) {
+      throw new BadRequestException(
+        "Instagram did not give us a profile photo for this account, so " +
+          "there is nothing to show.",
+      );
+    }
+
+    const updated = await this.prisma.storeInstagramProfile.update({
+      where: { storeId },
+      data: {
+        useBiography: preferences.useBiography ?? existing.useBiography,
+        usePicture: preferences.usePicture ?? existing.usePicture,
+      },
+    });
+    return toProfileImport(updated);
+  }
+
+  /**
+   * Writes a fetched profile down, mirroring the photo on the way.
+   *
+   * The store's own name, bio and logo are not touched. They live in a
+   * different table and this method does not write to it — the separation is
+   * the guarantee, not a rule to remember.
+   */
+  private async storeProfile(
+    storeId: string,
+    profile: InstagramProfile,
+  ): Promise<InstagramProfileImport> {
+    const existing = await this.prisma.storeInstagramProfile.findUnique({
+      where: { storeId },
+    });
+
+    const picture = await this.mirrorProfilePicture(
+      storeId,
+      profile.profilePictureUrl,
+    );
+    // A sync that could not fetch a new photo keeps the last good one rather
+    // than blanking a page the seller opted into.
+    const pictureUrl = picture?.url ?? existing?.pictureUrl ?? null;
+    const pictureKey = picture?.key ?? existing?.pictureKey ?? null;
+
+    const unavailableFields = [...profile.unavailableFields];
+    if (!pictureUrl && !unavailableFields.includes("profile_picture_url")) {
+      unavailableFields.push("profile_picture_url");
+    }
+
+    const data = {
+      instagramUserId: profile.instagramUserId,
+      username: profile.username,
+      name: profile.name,
+      accountType: profile.accountType,
+      biography: profile.biography,
+      pictureUrl,
+      pictureKey,
+      followersCount: profile.followersCount,
+      followsCount: profile.followsCount,
+      mediaCount: profile.mediaCount,
+      unavailableFields,
+      // A field that has gone away cannot stay switched on.
+      useBiography: Boolean(existing?.useBiography && profile.biography),
+      usePicture: Boolean(existing?.usePicture && pictureUrl),
+      syncedAt: new Date(),
+    };
+
+    const saved = await this.prisma.storeInstagramProfile.upsert({
+      where: { storeId },
+      create: { storeId, ...data },
+      update: data,
+    });
+    return toProfileImport(saved);
+  }
+
+  /**
+   * Copies Instagram's profile photo into this platform's storage.
+   *
+   * Meta's URL is treated exactly like post media: fetched once through the
+   * provider, which checks the host, the content type and the size, then
+   * written to our own storage. The CDN link is never persisted — it is signed
+   * and expires, so a seller who opted in would be left with a broken avatar.
+   *
+   * Returns null on any failure. A missing photo is a field the portal reports
+   * as unavailable, not a reason for the sync to fail.
+   */
+  private async mirrorProfilePicture(storeId: string, url: string | null) {
+    if (!url) return null;
+    try {
+      const file = await this.instagram.downloadMedia(url);
+      const { key } = await this.storage.upload(
+        storeId,
+        file.bytes,
+        file.contentType,
+        "instagram-profile",
+      );
+      return { url: this.storage.getPublicUrl(key), key };
+    } catch (error) {
+      this.logger.warn(
+        `Could not mirror the Instagram profile photo for store ${storeId}: ${
+          error instanceof Error ? error.message : "unknown error"
+        }`,
+      );
+      return null;
+    }
   }
 
   /* ---------------------------------------------------------------- */
@@ -586,4 +791,35 @@ function kindFor(kind: InstagramRemoteMedia["kind"]): StoreContentKind {
   return kind === "CAROUSEL"
     ? StoreContentKind.CAROUSEL
     : StoreContentKind.IMAGE;
+}
+
+/** Maps the stored row to what the portal reads. */
+function toProfileImport(row: {
+  username: string;
+  name: string | null;
+  accountType: string | null;
+  biography: string | null;
+  pictureUrl: string | null;
+  followersCount: number | null;
+  followsCount: number | null;
+  mediaCount: number | null;
+  unavailableFields: string[];
+  useBiography: boolean;
+  usePicture: boolean;
+  syncedAt: Date;
+}): InstagramProfileImport {
+  return {
+    username: row.username,
+    name: row.name,
+    accountType: row.accountType,
+    biography: row.biography,
+    pictureUrl: row.pictureUrl,
+    followersCount: row.followersCount,
+    followsCount: row.followsCount,
+    mediaCount: row.mediaCount,
+    unavailableFields: row.unavailableFields,
+    useBiography: row.useBiography,
+    usePicture: row.usePicture,
+    syncedAt: row.syncedAt.toISOString(),
+  };
 }

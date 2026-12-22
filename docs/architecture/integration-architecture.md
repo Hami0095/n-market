@@ -29,6 +29,19 @@ Three rules govern the integration.
   to our own storage. Downloads are restricted to Instagram's own hosts, so a
   tampered media URL cannot turn a sync into a request against an arbitrary
   server.
+- **An import never rewrites the seller's own words.** Imported profile
+  information lands in `store_instagram_profiles`; the store's `name`, `bio`
+  and `logoUrl` are written only by the seller. Showing an imported bio or
+  photo in public is a per-field opt-in that defaults to off, and is applied
+  where the page renders rather than by replacing stored values — so reversing
+  it needs nothing restored. A field Meta stops returning switches itself off,
+  because a choice that claims to show something unavailable is a lie to the
+  seller.
+- **An undocumented field is treated as undocumented.** `biography` is not in
+  Meta's field list for Instagram API with Instagram Login. It is requested on
+  its own so its rejection cannot cost the rest of the profile, and a missing
+  bio is reported to the seller as "Instagram did not give us one" rather than
+  as an empty bio or a fault.
 - **A sync never publishes.** Posts arrive as `PENDING`. What a customer sees
   changes only when the seller says so.
 - **Photos only.** There is no `VIDEO` content kind. Video and reels are

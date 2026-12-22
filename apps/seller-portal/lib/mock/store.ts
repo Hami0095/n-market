@@ -12,6 +12,9 @@ export const mockSellerStore: SellerStoreView = {
   logoUrl: placeholderStoreLogo("sanathreadworks"),
   coverImageUrl: placeholderCover("sanathreadworks"),
   instagramUsername: "sanathreadworks",
+  // No sample imported profile: a fabricated Instagram bio is the one thing
+  // here a seller might put on their real storefront believing Meta sent it.
+  instagramProfile: null,
   appearance: {
     theme: "ARTISAN",
     primaryColor: "#8A5A3B",

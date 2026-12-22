@@ -22,6 +22,25 @@ const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /**
+ * Profile fields Meta documents for Instagram API with Instagram Login.
+ *
+ * Taken from Meta's own "Get started" guide for that login type, which is the
+ * only per-login field list they publish. `biography` and `website` appear in
+ * the generic IG User reference but not here, so they are not requested in the
+ * same breath as these — see `fetchProfile`.
+ */
+const DOCUMENTED_PROFILE_FIELDS = [
+  "id",
+  "username",
+  "name",
+  "account_type",
+  "profile_picture_url",
+  "followers_count",
+  "follows_count",
+  "media_count",
+] as const;
+
+/**
  * Instagram API with Instagram Login, over the Graph API.
  *
  * Only the seller's own profile and media are read. The app secret and every
@@ -103,20 +122,78 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
     };
   }
 
+  /**
+   * Reads the seller's own profile.
+   *
+   * Two requests, not one, and that is deliberate. `DOCUMENTED_PROFILE_FIELDS`
+   * are the fields Meta's "Instagram API with Instagram Login" guide lists for
+   * this node. `biography` is **not** among them — it appears only in the
+   * generic IG User reference, whose examples use Facebook Login. Meta has not
+   * documented it for this integration either way.
+   *
+   * Graph rejects the whole request with a 400 when `fields` names something
+   * the node does not support, so asking for `biography` alongside the rest
+   * would risk losing the username too. It is asked for separately and its
+   * failure is tolerated: no bio, recorded as unavailable, everything else
+   * intact.
+   */
   async fetchProfile(accessToken: string): Promise<InstagramProfile> {
     const profile = await this.get<{
       id: string;
       username: string;
+      name?: string;
+      account_type?: string;
+      profile_picture_url?: string;
+      followers_count?: number;
+      follows_count?: number;
       media_count?: number;
     }>(`${GRAPH_URL}/me`, {
-      fields: "id,username,media_count",
+      fields: DOCUMENTED_PROFILE_FIELDS.join(","),
       access_token: accessToken,
     });
+
+    const unavailable: string[] = DOCUMENTED_PROFILE_FIELDS.filter(
+      (field) => (profile as Record<string, unknown>)[field] == null,
+    );
+
+    const biography = await this.tryFetchBiography(accessToken);
+    if (biography === null) unavailable.push("biography");
+
     return {
       instagramUserId: profile.id,
       username: profile.username,
+      name: profile.name ?? null,
+      accountType: profile.account_type ?? null,
+      biography,
+      profilePictureUrl: profile.profile_picture_url ?? null,
+      followersCount: profile.followers_count ?? null,
+      followsCount: profile.follows_count ?? null,
       mediaCount: profile.media_count ?? null,
+      unavailableFields: unavailable,
     };
+  }
+
+  /**
+   * Asks for the bio, and shrugs if Meta will not give one.
+   *
+   * Any failure is swallowed on purpose. This field is undocumented for this
+   * login type, so a rejection is an expected answer — "not available here" —
+   * and must not turn into a failed profile sync.
+   */
+  private async tryFetchBiography(accessToken: string) {
+    try {
+      const result = await this.get<{ biography?: string }>(`${GRAPH_URL}/me`, {
+        fields: "biography",
+        access_token: accessToken,
+      });
+      return result.biography?.trim() || null;
+    } catch {
+      this.logger.log(
+        "Instagram did not return a biography for this account; the field is " +
+          "not documented for Instagram Login.",
+      );
+      return null;
+    }
   }
 
   async fetchMedia(accessToken: string, limit: number) {

@@ -142,15 +142,18 @@ another seller's customers out, and must never be relied on to.
 
 Implemented, over the Instagram API with Instagram Login.
 
-| Method | Path                    | Returns                                                                                                                                        |
-| ------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/instagram/connection` | `InstagramConnection`. Reports `NOT_CONNECTED` with a reason when the server has no Meta credentials — never a fabricated connection.          |
-| POST   | `/instagram/connect`    | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser. Not delegable: only the seller may grant access.    |
-| GET    | `/instagram/callback`   | Meta's redirect target. Unauthenticated by necessity; the server-minted `state` proves which store the redirect belongs to. Redirects back.    |
-| DELETE | `/instagram/connection` | `{ success: true }`. Curated content stays — disconnecting must not silently empty a live profile.                                             |
-| POST   | `/instagram/sync`       | `InstagramSyncResult`. Pulls recent photo posts into the content library as **pending**; a sync never publishes anything to a storefront.      |
-| GET    | `/instagram/posts`      | `InstagramPost[]`. Captions and pictures only: a post carries no reliable price, stock or variants, and those fields are absent from the type. |
-| POST   | `/instagram/import`     | Creates drafts from Instagram media ids. The seller supplies price and stock before anything can be published.                                 |
+| Method | Path                             | Returns                                                                                                                                                       |
+| ------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/instagram/connection`          | `InstagramConnection`. Reports `NOT_CONNECTED` with a reason when the server has no Meta credentials — never a fabricated connection.                         |
+| POST   | `/instagram/connect`             | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser. Not delegable: only the seller may grant access.                   |
+| GET    | `/instagram/callback`            | Meta's redirect target. Unauthenticated by necessity; the server-minted `state` proves which store the redirect belongs to. Redirects back.                   |
+| DELETE | `/instagram/connection`          | `{ success: true }`. Curated content stays — disconnecting must not silently empty a live profile.                                                            |
+| POST   | `/instagram/sync`                | `InstagramSyncResult`. Pulls recent photo posts into the content library as **pending**; a sync never publishes anything to a storefront.                     |
+| GET    | `/instagram/posts`               | `InstagramPost[]`. Captions and pictures only: a post carries no reliable price, stock or variants, and those fields are absent from the type.                |
+| POST   | `/instagram/import`              | Creates drafts from Instagram media ids. The seller supplies price and stock before anything can be published.                                                |
+| GET    | `/instagram/profile`             | `InstagramProfileState` — the connection plus whatever profile was last imported, or `null` before the first read.                                            |
+| POST   | `/instagram/profile/sync`        | `InstagramProfileImport`. Re-reads the profile from Meta. Changes nothing public: the seller's opt-in choices carry over untouched.                           |
+| PATCH  | `/instagram/profile/preferences` | `{ useBiography?, usePicture? }` → `InstagramProfileImport`. Refuses opting into a field Meta did not return, rather than storing a switch that does nothing. |
 
 Access tokens stay on the server. They are encrypted at rest with
 `CREDENTIAL_ENCRYPTION_KEY` (AES-256-GCM), and the frontend never receives,
@@ -161,6 +164,31 @@ Media is **mirrored**, not linked. Instagram's CDN URLs are signed and carry an
 expiry, so a stored `scontent…cdninstagram.com` link is a picture that breaks
 within days. Every synced image is copied into our own storage and the stored
 `url` is always ours.
+
+**Profile import is opt-in, per field, and never overwrites the seller's own
+branding.** What Meta returns is written to `store_instagram_profiles`, a table
+of its own — the store's `name`, `bio` and `logoUrl` are not touched by any
+code path in the import. A public page shows an imported bio or photo only
+where the seller switched it on, and switching it off restores their own text
+immediately, because their own text was never replaced.
+
+Meta documents these profile fields for **Instagram API with Instagram Login**:
+`id`, `user_id`, `username`, `name`, `account_type`, `profile_picture_url`,
+`followers_count`, `follows_count`, `media_count`. **`biography` is not among
+them** — it appears only in the generic IG User reference, whose examples use
+Facebook Login. Graph rejects an entire request when `fields` names something
+the node does not support, so the bio is requested in a second call whose
+failure is tolerated and reported as an unavailable field. Whether it is
+actually served under this login type has not been verified against a live
+authorized account.
+
+The profile photo is **mirrored like any other media**, into the
+`instagram-profile` namespace, through the same host, content-type and size
+checks. Meta's own URL is never persisted.
+
+Follower counts, the account type and Instagram's display name are imported for
+the seller to look at in the portal. `PublicStore.instagramProfile` carries only
+`username`, `biography` and `pictureUrl` — none of the rest is published.
 
 **Photos only.** Videos and reels are not brought in, and `thumbnail_url` is
 not even requested — a video's still frame is not the seller's photography. A
