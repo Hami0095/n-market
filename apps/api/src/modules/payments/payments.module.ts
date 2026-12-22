@@ -11,6 +11,7 @@ import {
 } from "../../infrastructure/providers/payout-provider.interface";
 import { ProviderMarketRouter } from "../../infrastructure/providers/provider-market-router";
 import { StripeConnectPayoutProvider } from "../../infrastructure/providers/stripe-connect-payout.provider";
+import { StripePaymentProvider } from "../../infrastructure/providers/stripe-payment.provider";
 
 /** Where this platform holds its payout licence. Decides Stripe's reach. */
 function platformCountry(): string {
@@ -31,9 +32,14 @@ function platformCountry(): string {
  * loudly, not take orders it cannot collect.
  */
 function collectionProviders(): PaymentProvider[] {
-  return process.env.PAYMENT_PROVIDER?.trim() === "mock"
-    ? [new MockPaymentProvider()]
-    : [];
+  switch (process.env.PAYMENT_PROVIDER?.trim()) {
+    case "stripe":
+      return [new StripePaymentProvider()];
+    case "mock":
+      return [new MockPaymentProvider()];
+    default:
+      return [];
+  }
 }
 
 /**

@@ -23,7 +23,12 @@ async function compileWith<T>(
   read: (moduleRef: TestingModule) => T,
 ): Promise<T> {
   const previous = { ...process.env };
-  Object.assign(process.env, env);
+  // Assigning `undefined` into process.env stores the string "undefined",
+  // which is truthy, so an unset variable has to be deleted.
+  for (const [name, value] of Object.entries(env)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
   try {
     const moduleRef = await Test.createTestingModule({
       imports: [PaymentsModule],

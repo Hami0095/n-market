@@ -1,10 +1,15 @@
+import Stripe from "stripe";
 import {
+  PayoutAuthError,
   PayoutProviderError,
   type PayoutCapabilities,
   type PayoutProvider,
+  type PayoutRequest,
   type PayoutResult,
+  type RecipientDetails,
   type RecipientResult,
 } from "./payout-provider.interface";
+import { toMinorUnits } from "./stripe-money";
 
 /**
  * Countries a Connect platform in the EEA can pay connected accounts in.
@@ -109,23 +114,38 @@ const GLOBAL_PAYOUTS_DESTINATIONS = [
 ];
 
 /**
- * Stripe's disbursement reach, declared but not yet usable.
+ * Stripe's disbursement side: moving a seller's share out of the platform
+ * balance, for the separate charges and transfers flow.
  *
- * This stands in until the platform holds Stripe credentials. It reports
- * `configured: false` and fails every call with the reason, in the same spirit
- * as `UnconfiguredInstagramProvider`: there is deliberately no implementation
- * that reports a successful payout, because a seller acting on a fake payout
- * is a seller chasing money that was never sent.
+ * A "recipient" here is a Connect account. It is created with no capabilities
+ * beyond receiving transfers, and it is reported READY only once Stripe says
+ * `payouts_enabled` — never on creation. A seller told they can be paid while
+ * verification is open is a seller the platform will fail to pay.
  *
- * Its capabilities are real even though its calls are not. That is the point —
- * the router can answer "can we pay a seller in Karachi?" honestly today,
- * before anyone writes a line of Stripe API code.
+ * Its capabilities stay honest whether or not credentials exist, so the router
+ * can answer "can we pay a seller in Karachi?" before any money is at stake.
+ * Today, for an EEA platform, that answer is still no.
  */
 export class StripeConnectPayoutProvider implements PayoutProvider {
   readonly name = "stripe-connect";
-  readonly configured = false;
 
-  constructor(private readonly platformCountry: string) {}
+  private readonly client: Stripe | null;
+
+  constructor(private readonly platformCountry: string) {
+    const key = process.env.STRIPE_SECRET_KEY?.trim();
+    this.client = key
+      ? new Stripe(key, {
+          apiVersion: "2026-12-16.endive",
+          typescript: true,
+          telemetry: false,
+          maxNetworkRetries: 2,
+        })
+      : null;
+  }
+
+  get configured(): boolean {
+    return this.client !== null;
+  }
 
   get capabilities(): PayoutCapabilities {
     // Both ends must sit in the cross-border set. If this platform does not,
@@ -150,25 +170,129 @@ export class StripeConnectPayoutProvider implements PayoutProvider {
     };
   }
 
-  private unavailable(): never {
-    throw new PayoutProviderError(
-      "Stripe Connect has no credentials configured on this server",
+  private get stripe(): Stripe {
+    if (!this.client)
+      throw new PayoutProviderError(
+        "Stripe Connect has no secret key configured on this server",
+      );
+    return this.client;
+  }
+
+  async createRecipient(details: RecipientDetails): Promise<RecipientResult> {
+    const destination = this.capabilities.destinations.find(
+      (candidate) => candidate.country === details.country,
     );
+    if (!destination || destination.requiresAccessRequest)
+      throw new PayoutProviderError(
+        `Stripe cannot pay a seller in ${details.country} from ${this.platformCountry}`,
+      );
+
+    try {
+      const account = await this.stripe.accounts.create(
+        {
+          country: details.country,
+          email: details.fields.email,
+          // Transfers only. This platform is merchant of record, so the
+          // connected account never charges a buyer itself.
+          capabilities: { transfers: { requested: true } },
+          controller: {
+            // The platform owns pricing, losses and the seller-facing UI,
+            // which is what separate charges and transfers requires.
+            fees: { payer: "application" },
+            losses: { payments: "application" },
+            stripe_dashboard: { type: "none" },
+          },
+          metadata: { sellerId: details.sellerId },
+        },
+        { idempotencyKey: `seller-${details.sellerId}` },
+      );
+
+      return this.describe(account);
+    } catch (error) {
+      throw this.translate(error);
+    }
   }
 
-  async createRecipient(): Promise<RecipientResult> {
-    this.unavailable();
+  async verifyRecipient(providerRecipientId: string): Promise<RecipientResult> {
+    try {
+      return this.describe(
+        await this.stripe.accounts.retrieve(providerRecipientId),
+      );
+    } catch (error) {
+      throw this.translate(error);
+    }
   }
 
-  async verifyRecipient(): Promise<RecipientResult> {
-    this.unavailable();
+  /**
+   * What Stripe says about a connected account right now.
+   *
+   * READY requires `payouts_enabled`. `currently_due` being empty is not
+   * enough: Stripe can accept every field and still withhold payouts while it
+   * verifies them.
+   */
+  private describe(account: Stripe.Account): RecipientResult {
+    const requirements = account.requirements;
+    const missing = [
+      ...(requirements?.currently_due ?? []),
+      ...(requirements?.past_due ?? []),
+    ];
+
+    if (requirements?.disabled_reason && missing.length === 0)
+      return {
+        providerRecipientId: account.id,
+        status: "REJECTED",
+        missingFields: [],
+      };
+
+    return {
+      providerRecipientId: account.id,
+      status: account.payouts_enabled ? "READY" : "PENDING",
+      missingFields: missing,
+    };
   }
 
-  async sendPayout(): Promise<PayoutResult> {
-    this.unavailable();
+  async sendPayout(request: PayoutRequest): Promise<PayoutResult> {
+    try {
+      const transfer = await this.stripe.transfers.create(
+        {
+          amount: toMinorUnits(request.money.amount, request.money.currency),
+          currency: request.money.currency.toLowerCase(),
+          destination: request.providerRecipientId,
+          metadata: { settlementId: request.settlementId },
+        },
+        // A retried settlement must not pay a seller twice.
+        { idempotencyKey: `settlement-${request.settlementId}` },
+      );
+
+      // A created transfer is accepted, not yet arrived.
+      return { providerReference: transfer.id, status: "PENDING" };
+    } catch (error) {
+      throw this.translate(error);
+    }
   }
 
-  async verifyPayoutStatus(): Promise<PayoutResult> {
-    this.unavailable();
+  async verifyPayoutStatus(providerReference: string): Promise<PayoutResult> {
+    try {
+      const transfer = await this.stripe.transfers.retrieve(providerReference);
+
+      // A reversed transfer did not pay the seller, whatever it once did.
+      if (transfer.reversed) return { providerReference, status: "FAILED" };
+
+      return {
+        providerReference,
+        status: transfer.destination_payment ? "PAID" : "PENDING",
+      };
+    } catch (error) {
+      throw this.translate(error);
+    }
+  }
+
+  private translate(error: unknown): Error {
+    if (error instanceof Stripe.errors.StripeAuthenticationError)
+      return new PayoutAuthError("Stripe rejected this server's secret key");
+    if (error instanceof Stripe.errors.StripeError)
+      return new PayoutProviderError(error.message);
+    if (error instanceof Error) return new PayoutProviderError(error.message);
+    return new PayoutProviderError("Unknown Stripe failure");
   }
 }

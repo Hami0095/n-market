@@ -91,6 +91,41 @@ What the capabilities encode, verified against Stripe's documentation:
 - **Pakistan is wire only.** PKR has no local bank method, and the destination
   additionally requires an ID and a non-PO-box address.
 
+### The Stripe implementation
+
+`StripePaymentProvider` collects; `StripeConnectPayoutProvider` disburses. Both
+are real calls against the Stripe SDK, pinned to one API version so an
+account's default cannot change response shapes underneath them.
+
+- **Separate charges and transfers.** The PaymentIntent is created on the
+  platform account with no `transfer_data`, because a cart spans several stores
+  and neither direct nor destination charges can split one payment across them.
+  It also lets the platform hold funds until a seller order is fulfilled, which
+  destination charges cannot do. Transfers to sellers are a separate step owned
+  by settlements.
+- **The platform is merchant of record.** Its name is on the buyer's statement
+  and disputes debit its balance, which is why connected accounts are created
+  with platform-owned fees and losses and no Stripe dashboard.
+- **Both secrets or nothing.** The provider reports `configured: false` without
+  a webhook signing secret as well as without a key: a key alone can take money
+  it cannot then confirm, so every webhook would be refused and no order would
+  settle.
+- **Idempotency keys are derived from our own identifiers** — the order, the
+  refund, the settlement — so a replayed checkout cannot charge a buyer twice
+  and a retried settlement cannot pay a seller twice.
+- **`succeeded` is the only status that means paid.** `requires_capture` is
+  authorised but uncollected; treating it as paid dispatches goods against
+  money the platform has not taken.
+- **Amounts convert through string arithmetic.** `Number("0.29") * 100` is
+  28.999999999999996, and a cent of silent drift per order only surfaces when a
+  settlement fails to reconcile months later. Zero-decimal currencies are held
+  in a list, because sending minor units for one of those overcharges a
+  hundredfold.
+
+Webhook verification needs the exact bytes Stripe signed, so the route must
+hand the raw body to `verifyWebhook`; a parsed and re-serialised object will
+not verify.
+
 Collection in these markets is a separate question from payout and is not
 settled by the above. An EEA platform charging Indian, Pakistani and
 Bangladeshi buyers is doing cross-border international acceptance, not local
