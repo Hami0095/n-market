@@ -25,6 +25,7 @@ import { StorefrontModule } from "./storefront/storefront.module";
 import { DelegationModule } from "./delegation/delegation.module";
 import { AssistanceModule } from "./assistance/assistance.module";
 import { OnboardingModule } from "./onboarding/onboarding.module";
+import { FollowsModule } from "./follows/follows.module";
 
 const modules = [
   AuthModule,
@@ -53,6 +54,7 @@ const modules = [
   DelegationModule,
   AssistanceModule,
   OnboardingModule,
+  FollowsModule,
 ];
 
 @Module({ imports: modules, exports: modules })

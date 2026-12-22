@@ -8,6 +8,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { pluralize } from "../../lib/format";
 import { useWishlist } from "../../lib/state/wishlist";
+import { FollowButton } from "../commerce/follow-button";
 import { StoreHeading } from "./storefront-shell";
 
 /**
@@ -121,6 +122,8 @@ export function StorefrontHeader({ store }: { store: PublicStore }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pb-1">
+            <FollowButton username={store.username} variant="default" />
+
             {store.instagramUsername ? (
               <Button
                 asChild
