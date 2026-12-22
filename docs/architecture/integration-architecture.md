@@ -50,6 +50,41 @@ Three rules govern the integration.
   photography, and a kind the sync cannot mirror is one every reader must
   handle and no writer can produce.
 
+### Connecting a real Meta app
+
+The credentials this server needs are the **Instagram** app ID and secret, from
+App Dashboard → Instagram → API setup with Instagram login → Business login
+settings. They are not the Meta app ID shown at the top of the dashboard, which
+is a different number; Business Login for Instagram authenticates against the
+Instagram one, and passing the Meta one gets the authorize call rejected with
+nothing diagnosable. `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` are the
+accurate names and are read first; `META_APP_ID` / `META_APP_SECRET` still work.
+
+What the Meta app itself needs:
+
+- To be a **Business** type app. The Instagram product cannot be added to any
+  other kind, and converting is not possible — a non-Business app has to be
+  recreated.
+- The **Instagram** product added, with "API setup with Instagram login".
+- A **Redirect URL** under Business login settings matching `META_REDIRECT_URI`
+  exactly, `/v1` prefix included. The dashboard sometimes appends a trailing
+  slash, so check what it saved. Meta's documentation does not state whether a
+  plain `http://localhost` URL is accepted and every example it publishes is
+  HTTPS; if the dashboard refuses one, an HTTPS tunnel in front of the API is
+  the only change needed.
+- A **professional** Instagram account (Business or Creator) to connect. No
+  linked Facebook Page is required for this login type.
+- With only Standard Access — the default — the account must hold a role on the
+  app. Advanced Access, for sellers with no role, needs App Review and Business
+  Verification.
+
+Meta documents `GET /me` and the token exchange as answering
+`{"data": [ { … } ]}`, while both have historically answered with a flat object,
+and the documented example is not valid JSON. The provider accepts either for
+single-object calls and deliberately does not unwrap collection responses — a
+seller with exactly one post would otherwise have their media list flattened
+into that post.
+
 OAuth `state` is a single-use row in `instagram_oauth_states`, not a cookie, so
 the callback can prove the redirect belongs to a flow this server started, for
 this store, and has not been replayed. The callback redirects only to the

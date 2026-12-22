@@ -8,7 +8,14 @@ import {
   type InstagramTokenGrant,
 } from "./instagram-provider.interface";
 
-const GRAPH_VERSION = "v23.0";
+/**
+ * The Graph version to call.
+ *
+ * Overridable because Meta retires versions on their own schedule and a
+ * version bump should not need a code change. The default is what Meta's
+ * current Instagram Login guide shows in its own examples.
+ */
+const GRAPH_VERSION = process.env.META_GRAPH_VERSION?.trim() || "v27.0";
 const AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize";
 const TOKEN_URL = "https://api.instagram.com/oauth/access_token";
 const GRAPH_URL = `https://graph.instagram.com/${GRAPH_VERSION}`;
@@ -84,18 +91,22 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
       access_token: string;
       user_id: string | number;
       permissions?: string;
-    }>(TOKEN_URL, body);
+    }>(TOKEN_URL, body, true);
 
     // A short-lived token lasts an hour. Trade it for the 60-day one straight
     // away, so a seller who connects and walks away stays connected.
     const longLived = await this.get<{
       access_token: string;
       expires_in?: number;
-    }>("https://graph.instagram.com/access_token", {
-      grant_type: "ig_exchange_token",
-      client_secret: this.appSecret,
-      access_token: shortLived.access_token,
-    });
+    }>(
+      "https://graph.instagram.com/access_token",
+      {
+        grant_type: "ig_exchange_token",
+        client_secret: this.appSecret,
+        access_token: shortLived.access_token,
+      },
+      true,
+    );
 
     return {
       accessToken: longLived.access_token,
@@ -109,10 +120,14 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
     const refreshed = await this.get<{
       access_token: string;
       expires_in?: number;
-    }>("https://graph.instagram.com/refresh_access_token", {
-      grant_type: "ig_refresh_token",
-      access_token: accessToken,
-    });
+    }>(
+      "https://graph.instagram.com/refresh_access_token",
+      {
+        grant_type: "ig_refresh_token",
+        access_token: accessToken,
+      },
+      true,
+    );
     const profile = await this.fetchProfile(refreshed.access_token);
     return {
       accessToken: refreshed.access_token,
@@ -147,10 +162,14 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
       followers_count?: number;
       follows_count?: number;
       media_count?: number;
-    }>(`${GRAPH_URL}/me`, {
-      fields: DOCUMENTED_PROFILE_FIELDS.join(","),
-      access_token: accessToken,
-    });
+    }>(
+      `${GRAPH_URL}/me`,
+      {
+        fields: DOCUMENTED_PROFILE_FIELDS.join(","),
+        access_token: accessToken,
+      },
+      true,
+    );
 
     const unavailable: string[] = DOCUMENTED_PROFILE_FIELDS.filter(
       (field) => (profile as Record<string, unknown>)[field] == null,
@@ -182,10 +201,11 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
    */
   private async tryFetchBiography(accessToken: string) {
     try {
-      const result = await this.get<{ biography?: string }>(`${GRAPH_URL}/me`, {
-        fields: "biography",
-        access_token: accessToken,
-      });
+      const result = await this.get<{ biography?: string }>(
+        `${GRAPH_URL}/me`,
+        { fields: "biography", access_token: accessToken },
+        true,
+      );
       return result.biography?.trim() || null;
     } catch {
       this.logger.log(
@@ -319,19 +339,44 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
 
   /* ---------------------------------------------------------------- */
 
+  /**
+   * The **Instagram** app ID, not the Meta app ID.
+   *
+   * These are different numbers and mixing them up is the single most common
+   * way this integration fails: Business Login for Instagram authenticates
+   * against the Instagram App ID shown under
+   * App Dashboard → Instagram → API setup with Instagram login → Business
+   * login settings. Passing the Meta app ID from the top of the dashboard gets
+   * the authorize call rejected with nothing useful to go on.
+   *
+   * `INSTAGRAM_APP_ID` is the accurate name and is preferred. `META_APP_ID` is
+   * still read, because that is what this server was configured with first.
+   */
   private get appId() {
-    return process.env.META_APP_ID?.trim() ?? "";
+    return (
+      process.env.INSTAGRAM_APP_ID?.trim() ||
+      process.env.META_APP_ID?.trim() ||
+      ""
+    );
   }
 
   private get appSecret() {
-    return process.env.META_APP_SECRET?.trim() ?? "";
+    return (
+      process.env.INSTAGRAM_APP_SECRET?.trim() ||
+      process.env.META_APP_SECRET?.trim() ||
+      ""
+    );
   }
 
   private get redirectUri() {
     return process.env.META_REDIRECT_URI?.trim() ?? "";
   }
 
-  private async get<T>(url: string, params: Record<string, string>) {
+  private async get<T>(
+    url: string,
+    params: Record<string, string>,
+    single = false,
+  ) {
     const target = new URL(url);
     for (const [key, value] of Object.entries(params)) {
       target.searchParams.set(key, value);
@@ -340,20 +385,28 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     // `target` carries a token, so only the path is ever named in an error.
-    return this.read<T>(response, target.pathname);
+    return this.read<T>(response, target.pathname, single);
   }
 
-  private async post<T>(url: string, body: URLSearchParams) {
+  private async post<T>(url: string, body: URLSearchParams, single = false) {
     const response = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    return this.read<T>(response, new URL(url).pathname);
+    return this.read<T>(response, new URL(url).pathname, single);
   }
 
-  private async read<T>(response: Response, path: string): Promise<T> {
+  /**
+   * `single` says the caller expects one object, so a `{"data":[…]}` wrapper
+   * may be unwrapped. Collection endpoints leave it false.
+   */
+  private async read<T>(
+    response: Response,
+    path: string,
+    single = false,
+  ): Promise<T> {
     const text = await response.text();
     if (!response.ok) {
       const message = errorMessageFrom(text);
@@ -369,14 +422,43 @@ export class MetaGraphInstagramProvider implements InstagramProvider {
         `Instagram is not responding as expected (${response.status}).`,
       );
     }
+    let parsed: unknown;
     try {
-      return JSON.parse(text) as T;
+      parsed = JSON.parse(text);
     } catch {
       throw new InstagramProviderError(
         "Instagram returned a response this server could not read.",
       );
     }
+    return single ? unwrapSingle<T>(parsed) : (parsed as T);
   }
+}
+
+/**
+ * Accepts either shape Meta might answer a single-object endpoint with.
+ *
+ * Meta's own Instagram Login guide documents `GET /me` and the token exchange
+ * as returning `{"data": [ { ... } ]}`, while both have historically answered
+ * with a flat object — and the documented example is not even valid JSON, so it
+ * was hand-written. Rather than bet on one, read both.
+ *
+ * Only callers that expect a single object ask for this. A collection endpoint
+ * must never go through it: `/me/media` legitimately returns `{"data": [...]}`,
+ * and a seller with exactly one post would have their list flattened into that
+ * post.
+ */
+function unwrapSingle<T>(parsed: unknown): T {
+  if (
+    parsed !== null &&
+    typeof parsed === "object" &&
+    Array.isArray((parsed as { data?: unknown }).data)
+  ) {
+    const [first] = (parsed as { data: unknown[] }).data;
+    if (first !== null && typeof first === "object" && !Array.isArray(first)) {
+      return first as T;
+    }
+  }
+  return parsed as T;
 }
 
 /** Covers both names Meta has used for moving pictures. */

@@ -149,6 +149,94 @@ describe("MetaGraphInstagramProvider — profile", () => {
   });
 });
 
+/**
+ * Meta's documented response shape versus the one these endpoints have
+ * historically sent.
+ *
+ * The Instagram Login guide shows `GET /me` wrapped as `{"data":[{…}]}`; the
+ * same endpoints have long answered with a flat object, and the documented
+ * example is not valid JSON. Both are accepted for single-object calls. A
+ * collection must not be unwrapped — a seller with exactly one post would
+ * otherwise have their media list flattened into that post.
+ */
+describe("MetaGraphInstagramProvider — response shapes", () => {
+  const previous = { ...process.env };
+  let fetchMock: jest.Mock;
+
+  beforeEach(() => {
+    process.env.META_APP_ID = "app-id";
+    process.env.META_APP_SECRET = "app-secret";
+    process.env.META_REDIRECT_URI = "https://api.test/v1/instagram/callback";
+    fetchMock = jest.fn();
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  afterAll(() => {
+    process.env = previous;
+  });
+
+  function jsonResponse(body: unknown) {
+    return {
+      ok: true,
+      status: 200,
+      headers: new Headers({ "content-type": "application/json" }),
+      text: async () => JSON.stringify(body),
+    };
+  }
+
+  it("reads a profile Meta wrapped in a data array", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [{ id: "ig-1", username: "sanathreadworks", name: "Sana" }],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ data: [{}] }));
+    const provider = new MetaGraphInstagramProvider();
+
+    const profile = await provider.fetchProfile("token");
+
+    expect(profile.instagramUserId).toBe("ig-1");
+    expect(profile.username).toBe("sanathreadworks");
+    expect(profile.name).toBe("Sana");
+  });
+
+  it("reads a profile Meta sent flat", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ id: "ig-1", username: "sanathreadworks" }),
+      )
+      .mockResolvedValueOnce(jsonResponse({}));
+    const provider = new MetaGraphInstagramProvider();
+
+    const profile = await provider.fetchProfile("token");
+
+    expect(profile.instagramUserId).toBe("ig-1");
+  });
+
+  it("does not flatten a media list that holds a single post", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        data: [
+          {
+            id: "media-1",
+            media_type: "IMAGE",
+            media_url: "https://scontent.cdninstagram.com/v/one.jpg",
+            permalink: "https://instagram.com/p/abc",
+            timestamp: "2026-12-17T07:30:00+0000",
+          },
+        ],
+      }),
+    );
+    const provider = new MetaGraphInstagramProvider();
+
+    const { media } = await provider.fetchMedia("token", 10);
+
+    expect(media).toHaveLength(1);
+    expect(media[0]?.id).toBe("media-1");
+  });
+});
+
 describe("MetaGraphInstagramProvider — fetching an image", () => {
   let fetchMock: jest.Mock;
 
