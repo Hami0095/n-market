@@ -11,3 +11,8 @@ apps/api/uploads/
 *.log
 *.tsbuildinfo
 .DS_Store
+
+# Agent skills installed from docs.stripe.com via `npx skills add`
+.agents/
+.claude/skills/
+skills-lock.json

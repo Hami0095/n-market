@@ -41,3 +41,59 @@ OAuth `state` is a single-use row in `instagram_oauth_states`, not a cookie, so
 the callback can prove the redirect belongs to a flow this server started, for
 this store, and has not been replayed. The callback redirects only to the
 configured portal origin — never to a value taken from the request.
+
+## Payments and payouts
+
+Money has two boundaries, not one. `PaymentProvider` takes money from a buyer;
+`PayoutProvider` gets money to a seller. They are separate interfaces because
+provider reach is asymmetric: this platform collects in markets it cannot pay
+into, and a single interface would let a provider claim a market it only half
+serves. The half it cannot serve is the one a seller discovers after the sale.
+
+`ProviderMarketRouter` resolves each direction independently, per market. Three
+rules govern it.
+
+- **Capabilities are declared, not assumed.** Each provider states the
+  countries, currencies and methods it handles, and on the payout side the rail
+  and the recipient fields each destination requires. The router reads that
+  instead of hard-coding a provider per market, so adding a market is a
+  configuration change and an unreachable market is a visible one.
+- **An unconfigured provider is never selected.** A provider without
+  credentials cannot move money. Treating it as available would turn a
+  deployment mistake into an order that can never settle.
+- **A gap fails loudly, on the side that is missing.** `MarketNotServedError`
+  names the direction, country and currency, because the fix is usually
+  commercial — request a capability, add a provider, or stop selling into the
+  market — and whoever reads the log needs to know which market.
+
+Local acquiring wins over cross-border acceptance when both reach a market:
+cross-border authorises materially worse and carries FX on every transaction.
+
+### Stripe's reach, as of 2026-12-22
+
+`StripeConnectPayoutProvider` declares real capabilities while reporting
+`configured: false`, in the same spirit as `UnconfiguredInstagramProvider`:
+there is deliberately no implementation that reports a successful payout,
+because a seller acting on a fake payout is a seller chasing money that was
+never sent. Its capabilities are real even though its calls are not, so the
+router can answer "can we pay a seller in Karachi?" before any Stripe API code
+exists.
+
+What the capabilities encode, verified against Stripe's documentation:
+
+- **Connect cross-border payouts require both ends in one set** of the US, UK,
+  EEA, Switzerland, Canada, Singapore and Australia. India, Pakistan and
+  Bangladesh are not in it.
+- **Global Payouts does reach all three**, but sending is generally available
+  from GB and US only and is in private preview for EEA senders. Those
+  destinations are therefore marked `requiresAccessRequest`, and the router
+  will not select them until the request is granted.
+- **Pakistan is wire only.** PKR has no local bank method, and the destination
+  additionally requires an ID and a non-PO-box address.
+
+Collection in these markets is a separate question from payout and is not
+settled by the above. An EEA platform charging Indian, Pakistani and
+Bangladeshi buyers is doing cross-border international acceptance, not local
+acquiring: no domestic rails, worse authorisation, FX throughout. Domestic
+Indian acceptance needs a registered Indian business on an invite-only Stripe
+India account.
