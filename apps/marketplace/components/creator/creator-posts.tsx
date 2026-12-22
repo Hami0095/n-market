@@ -7,10 +7,12 @@ import Link from "next/link";
 /**
  * The creator's posts.
  *
- * Each tile is a link to the post's own page, not a dialog. That is the point
- * of this surface: a post here has a URL a seller can send to a customer, and
- * a page a search engine can read. The storefront's lightbox is for browsing;
- * this is for sharing.
+ * Each tile is a link to the post's own page, not a dialog. That is the point:
+ * a post here has a URL a seller can send to a customer, and a page a search
+ * engine can read. A lightbox would have had neither.
+ *
+ * Tile backgrounds read the seller's theme where one is set, so a dark theme
+ * does not show pale squares while its images load.
  */
 export function CreatorPosts({
   posts,
@@ -41,7 +43,7 @@ export function CreatorPosts({
           <li key={post.id}>
             <Link
               href={`/creator/${username}/posts/${post.id}`}
-              className="group relative block aspect-square w-full overflow-hidden rounded-lg bg-neutral-100"
+              className="group relative block aspect-square w-full overflow-hidden rounded-lg bg-[var(--store-surface,theme(colors.neutral.100))]"
             >
               {cover ? (
                 <Image
