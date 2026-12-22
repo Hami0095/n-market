@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AuthModule } from "../auth/auth.module";
 import { MockPaymentProvider } from "../../infrastructure/providers/mock-payment-provider";
 import { MockPayoutProvider } from "../../infrastructure/providers/mock-payout-provider";
 import {
@@ -12,6 +13,8 @@ import {
 import { ProviderMarketRouter } from "../../infrastructure/providers/provider-market-router";
 import { StripeConnectPayoutProvider } from "../../infrastructure/providers/stripe-connect-payout.provider";
 import { StripePaymentProvider } from "../../infrastructure/providers/stripe-payment.provider";
+import { PaymentsController } from "./payments.controller";
+import { PaymentsService } from "./payments.service";
 
 /** Where this platform holds its payout licence. Decides Stripe's reach. */
 function platformCountry(): string {
@@ -59,7 +62,10 @@ function payoutProviders(): PayoutProvider[] {
 }
 
 @Module({
+  imports: [AuthModule],
+  controllers: [PaymentsController],
   providers: [
+    PaymentsService,
     {
       provide: PAYMENT_PROVIDER,
       useFactory: collectionProviders,
@@ -77,6 +83,11 @@ function payoutProviders(): PayoutProvider[] {
       inject: [PAYMENT_PROVIDER, PAYOUT_PROVIDER],
     },
   ],
-  exports: [ProviderMarketRouter, PAYMENT_PROVIDER, PAYOUT_PROVIDER],
+  exports: [
+    PaymentsService,
+    ProviderMarketRouter,
+    PAYMENT_PROVIDER,
+    PAYOUT_PROVIDER,
+  ],
 })
 export class PaymentsModule {}

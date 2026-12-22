@@ -514,6 +514,28 @@ model PaymentTransaction {
   @@map("payment_transactions")
 }
 
+/// One provider webhook, recorded so it is only ever acted on once.
+///
+/// Providers retry: the same event arrives again after a timeout, a 500, or a
+/// deploy mid-request. Without a record, a retried `payment_intent.succeeded`
+/// would mark an order paid twice and, once settlements exist, pay a seller
+/// twice. The unique `eventId` is the guard, and it is unique per provider
+/// because two providers may mint the same id.
+model WebhookEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  provider    String
+  eventId     String
+  eventType   String
+  /// Null until the handler finishes; set when the event has been acted on.
+  processedAt DateTime? @db.Timestamptz(3)
+  payload     Json?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+  @@index([provider, eventType])
+  @@map("webhook_events")
+}
+
 model Refund {
   id        String   @id @default(uuid()) @db.Uuid
   paymentId String   @db.Uuid

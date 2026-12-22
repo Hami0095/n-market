@@ -122,9 +122,33 @@ account's default cannot change response shapes underneath them.
   in a list, because sending minor units for one of those overcharges a
   hundredfold.
 
-Webhook verification needs the exact bytes Stripe signed, so the route must
-hand the raw body to `verifyWebhook`; a parsed and re-serialised object will
-not verify.
+Webhook verification needs the exact bytes Stripe signed, so the route hands
+the raw body to `verifyWebhook`; a parsed and re-serialised object will not
+verify. `main.ts` boots with `rawBody: true` for exactly this reason, and the
+route refuses outright if the raw body is missing rather than trusting a body
+it cannot authenticate.
+
+### Paying for an order
+
+`POST /payments/orders/:orderId/intent` and `POST /payments/webhook/:provider`
+have deliberately opposite trust models. The first needs a logged-in customer
+who owns the order and accepts no amount — the price is read from the order
+row, so a caller can say which order to pay for but not what it costs. A
+missing order and someone else's order get the same answer, so the endpoint
+cannot be used to discover order ids.
+
+The second carries no session, because the provider has none. It is
+authenticated by its signature alone. Once verified, the event is claimed by
+inserting its id into `webhook_events` with `ON CONFLICT DO NOTHING`: the
+insert is the claim, so a provider retry — after a timeout, a 500, or a deploy
+landing mid-request — loses on the unique constraint instead of marking an
+order paid a second time, and two concurrent deliveries cannot both run the
+handler. A duplicate still answers 200, because a provider told "error"
+retries, and retrying a handled event is noise.
+
+Applying an event moves the payment and the order inside one transaction, so
+an order is never left paid with no transaction recorded against it. An event
+for an intent this platform never created is recorded and acted on by nothing.
 
 Collection in these markets is a separate question from payout and is not
 settled by the above. An EEA platform charging Indian, Pakistani and

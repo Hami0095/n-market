@@ -23,6 +23,10 @@ async function compileWith<T>(
   read: (moduleRef: TestingModule) => T,
 ): Promise<T> {
   const previous = { ...process.env };
+  // The module pulls in AuthModule, which refuses to start without a real
+  // signing secret. That guard is worth having, so the test supplies one
+  // rather than the module loosening it.
+  process.env.JWT_SECRET = "a".repeat(32);
   // Assigning `undefined` into process.env stores the string "undefined",
   // which is truthy, so an unset variable has to be deleted.
   for (const [name, value] of Object.entries(env)) {
@@ -33,7 +37,13 @@ async function compileWith<T>(
     const moduleRef = await Test.createTestingModule({
       imports: [PaymentsModule],
     }).compile();
-    return read(moduleRef);
+    try {
+      // Read before closing: the values are plain objects and outlive the
+      // module, but the module holds a database connection that must not.
+      return read(moduleRef);
+    } finally {
+      await moduleRef.close();
+    }
   } finally {
     process.env = previous;
   }

@@ -107,14 +107,16 @@ recomputes them.
 
 ### Checkout and orders
 
-| Method | Path                 | Returns                                                                                                   |
-| ------ | -------------------- | --------------------------------------------------------------------------------------------------------- |
-| POST   | `/checkout/quote`    | `OrderTotals`. Server re-prices every line from the cart; the amounts the client holds are display-only.  |
-| POST   | `/orders`            | `OrderDetail`. One seller per order in the MVP. Creates immutable item snapshots.                         |
-| GET    | `/orders`            | `Paginated<OrderSummary>` for the signed-in customer.                                                     |
-| GET    | `/orders/:reference` | `OrderDetail` with timeline.                                                                              |
-| POST   | `/payments/session`  | `{ redirectUrl }` or a provider handle.                                                                   |
-| GET    | `/payments/:id`      | Verified payment outcome. **A redirect back to the app is not proof of payment** — only this response is. |
+| Method | Path                               | Returns                                                                                                                                                                                                                                    |
+| ------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/checkout/quote`                  | `OrderTotals`. Server re-prices every line from the cart; the amounts the client holds are display-only.                                                                                                                                   |
+| POST   | `/orders`                          | `OrderDetail`. One seller per order in the MVP. Creates immutable item snapshots.                                                                                                                                                          |
+| GET    | `/orders`                          | `Paginated<OrderSummary>` for the signed-in customer.                                                                                                                                                                                      |
+| GET    | `/orders/:reference`               | `OrderDetail` with timeline.                                                                                                                                                                                                               |
+| POST   | `/payments/orders/:orderId/intent` | Starts online payment for one of the caller's own orders. Takes no amount: the price comes from the order row. Refuses COD, cancelled and already-paid orders. Returns the provider reference and a `clientAction`, never a server secret. |
+| POST   | `/payments/webhook/:provider`      | The provider's callback. No session; authenticated by its signature over the raw bytes. Answers 200 once recorded, duplicates included, so the provider stops retrying. A bad signature is the only 4xx.                                   |
+| POST   | `/payments/session`                | `{ redirectUrl }` or a provider handle.                                                                                                                                                                                                    |
+| GET    | `/payments/:id`                    | Verified payment outcome. **A redirect back to the app is not proof of payment** — only this response is.                                                                                                                                  |
 
 No payment provider is integrated, so the online method is rendered disabled
 with that reason. Cash on delivery is the only enabled method.
