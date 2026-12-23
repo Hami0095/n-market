@@ -13,7 +13,10 @@ import {
   ConnectComponentsProvider,
   ConnectNotificationBanner,
 } from "@stripe/react-connect-js";
-import { loadConnectAndInitialize } from "@stripe/connect-js";
+// The `pure` entry point, so importing the loader does not reach for the
+// browser during server rendering. The default export has a side effect that
+// warns under SSR; this one does not.
+import { loadConnectAndInitialize } from "@stripe/connect-js/pure";
 import type { StripeConnectInstance } from "@stripe/connect-js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, CheckCircle2, Clock } from "lucide-react";
