@@ -1,76 +1,125 @@
 "use client";
 
 import type { ProductImage } from "@marketplace/types";
-import { Button, cn } from "@marketplace/ui";
+import { Button, cn, toast } from "@marketplace/ui";
 import { AnimatePresence, motion } from "framer-motion";
 import { ImagePlus, Trash2, UploadCloud } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { uploadProductImage } from "../../lib/supabase";
 
-type PendingImage = {
+type ManagedImage = {
   id: string;
   url: string;
-  alt: string;
-  /** 0–100 while uploading, null once the server has accepted it. */
+  /** 0–99 while uploading, null once confirmed stored. */
   progress: number | null;
+  failed?: boolean;
 };
 
-/**
- * Drag-and-drop image uploader.
- *
- * The drop zone gives clear visual feedback on drag-over, and each file shows
- * its own progress bar. Uploads are addressed to the server's image endpoint;
- * the preview is a local object URL and is revoked once replaced.
- *
- * The upload endpoint is not implemented yet, so files selected here are held
- * locally and submitted with the product once it exists. This is stated in the
- * UI rather than hidden.
- */
 export function ProductImageUploader({
   initialImages,
+  onImagesChange,
 }: {
   initialImages: ProductImage[];
+  onImagesChange?: (urls: string[]) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [images, setImages] = useState<PendingImage[]>(
+  const [images, setImages] = useState<ManagedImage[]>(
     initialImages.map((image) => ({
       id: image.id,
       url: image.url,
-      alt: image.alt,
       progress: null,
     })),
   );
 
-  const addFiles = useCallback((files: FileList | null) => {
-    if (!files) return;
-    const accepted = Array.from(files).filter((file) =>
-      file.type.startsWith("image/"),
+  // Notify parent whenever the confirmed image list changes (after each upload/remove).
+  useEffect(() => {
+    onImagesChange?.(
+      images
+        .filter((img) => !img.failed && img.progress === null)
+        .map((img) => img.url),
     );
-    setImages((current) => [
-      ...current,
-      ...accepted.map((file) => ({
-        id: `local_${file.name}_${file.lastModified}`,
+    // onImagesChange identity is stable (defined inline in parent) — intentionally omitted
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [images]);
+
+  const addFiles = useCallback(
+    async (files: FileList | null) => {
+      if (!files) return;
+      const accepted = Array.from(files)
+        .filter((f) => f.type.startsWith("image/"))
+        .slice(0, 8);
+
+      const placeholders: ManagedImage[] = accepted.map((file) => ({
+        id: `pending_${crypto.randomUUID()}`,
         url: URL.createObjectURL(file),
-        alt: "",
-        progress: 100,
-      })),
-    ]);
-  }, []);
+        progress: 0,
+      }));
+
+      setImages((current) => {
+        const next = [...current, ...placeholders];
+        return next;
+      });
+
+      await Promise.all(
+        accepted.map(async (file, i) => {
+          const placeholder = placeholders[i]!;
+          try {
+            const publicUrl = await uploadProductImage(file, (pct) => {
+              setImages((current) =>
+                current.map((img) =>
+                  img.id === placeholder.id ? { ...img, progress: pct } : img,
+                ),
+              );
+            });
+
+            // Revoke the blob URL and replace with the real Supabase URL
+            URL.revokeObjectURL(placeholder.url);
+
+            setImages((current) =>
+              current.map((img) =>
+                img.id === placeholder.id
+                  ? { id: publicUrl, url: publicUrl, progress: null }
+                  : img,
+              ),
+            );
+          } catch (err) {
+            toast.error("Image upload failed", {
+              description:
+                err instanceof Error ? err.message : "Please try again.",
+            });
+            setImages((current) => {
+              const next = current.map((img) =>
+                img.id === placeholder.id
+                  ? { ...img, progress: null, failed: true }
+                  : img,
+              );
+              return next;
+            });
+          }
+        }),
+      );
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  function remove(id: string) {
+    setImages((current) => {
+      const target = current.find((img) => img.id === id);
+      if (target?.url.startsWith("blob:")) URL.revokeObjectURL(target.url);
+      return current.filter((img) => img.id !== id);
+    });
+  }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDragging(false);
-    addFiles(event.dataTransfer.files);
+    void addFiles(event.dataTransfer.files);
   }
 
-  function remove(id: string) {
-    setImages((current) => {
-      const target = current.find((image) => image.id === id);
-      if (target?.url.startsWith("blob:")) URL.revokeObjectURL(target.url);
-      return current.filter((image) => image.id !== id);
-    });
-  }
+  const uploading = images.some((img) => img.progress !== null && !img.failed);
 
   return (
     <div>
@@ -106,6 +155,7 @@ export function ProductImageUploader({
           variant="outline"
           size="sm"
           className="mt-4"
+          disabled={uploading}
           onClick={() => inputRef.current?.click()}
         >
           <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -114,10 +164,10 @@ export function ProductImageUploader({
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp"
           multiple
           className="sr-only"
-          onChange={(event) => addFiles(event.target.files)}
+          onChange={(event) => void addFiles(event.target.files)}
         />
       </div>
 
@@ -136,7 +186,10 @@ export function ProductImageUploader({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.94 }}
                   transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="group relative aspect-square overflow-hidden rounded-md bg-neutral-100"
+                  className={cn(
+                    "group relative aspect-square overflow-hidden rounded-md bg-neutral-100",
+                    image.failed && "ring-2 ring-danger",
+                  )}
                 >
                   <Image
                     src={image.url}
@@ -146,9 +199,14 @@ export function ProductImageUploader({
                     unoptimized={image.url.startsWith("blob:")}
                     className="object-cover"
                   />
-                  {index === 0 ? (
+                  {index === 0 && !image.failed ? (
                     <span className="absolute left-1.5 top-1.5 rounded-sm bg-ink px-1.5 py-0.5 text-[0.625rem] font-medium text-canvas">
                       Main
+                    </span>
+                  ) : null}
+                  {image.failed ? (
+                    <span className="absolute left-1.5 top-1.5 rounded-sm bg-danger px-1.5 py-0.5 text-[0.625rem] font-medium text-canvas">
+                      Failed
                     </span>
                   ) : null}
                   <Button
@@ -161,7 +219,7 @@ export function ProductImageUploader({
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
-                  {image.progress !== null && image.progress < 100 ? (
+                  {image.progress !== null && !image.failed ? (
                     <div className="absolute inset-x-0 bottom-0 h-1 bg-ink/15">
                       <motion.div
                         className="h-full bg-lime"
@@ -177,12 +235,6 @@ export function ProductImageUploader({
           </motion.ul>
         ) : null}
       </AnimatePresence>
-
-      <p className="mt-4 rounded-md bg-warning-soft p-3 text-xs leading-relaxed text-warning">
-        Image storage is not connected yet, so files chosen here are held in
-        this page only and are not uploaded. Everything else on this form saves
-        normally.
-      </p>
     </div>
   );
 }

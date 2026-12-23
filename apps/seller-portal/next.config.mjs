@@ -27,6 +27,8 @@ const nextConfig = {
         port: "3001",
         pathname: "/uploads/**",
       },
+      // Supabase Storage — product images uploaded from the seller portal.
+      { protocol: "https", hostname: "*.supabase.co" },
     ],
   },
 };

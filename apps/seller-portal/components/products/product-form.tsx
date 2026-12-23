@@ -52,6 +52,9 @@ export function ProductForm({
       stockOnHand: variant.stockOnHand,
     })) ?? [],
   );
+  const [imageUrls, setImageUrls] = useState<string[]>(
+    product?.images.map((img) => img.url) ?? [],
+  );
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const form = useForm<ProductInput>({
@@ -77,10 +80,10 @@ export function ProductForm({
     setSubmitError(null);
     try {
       if (isEdit && product) {
-        await productsApi.updateProduct(product.id, values, variants);
+        await productsApi.updateProduct(product.id, values, variants, imageUrls);
         toast.success("Product updated", { description: values.name });
       } else {
-        await productsApi.createProduct(values, variants);
+        await productsApi.createProduct(values, variants, imageUrls);
         toast.success("Product created", { description: values.name });
       }
       router.push("/products");
@@ -171,7 +174,10 @@ export function ProductForm({
           photographs work best.
         </p>
         <Separator className="my-5" />
-        <ProductImageUploader initialImages={product?.images ?? []} />
+        <ProductImageUploader
+          initialImages={product?.images ?? []}
+          onImagesChange={setImageUrls}
+        />
       </Card>
 
       {/* Pricing --------------------------------------------------- */}

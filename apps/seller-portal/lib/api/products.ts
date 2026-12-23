@@ -25,6 +25,7 @@ export type DraftVariantForApi = {
 function toCatalogueInput(
   input: ProductInput,
   variants: DraftVariantForApi[],
+  imageUrls: string[] = [],
 ): CatalogueProductInput {
   const backendVariants =
     variants.length > 0
@@ -38,7 +39,10 @@ function toCatalogueInput(
       : [
           {
             label: "Default",
-            sku: "DEFAULT",
+            // Each store's variants share a unique storeId+sku constraint, so a
+            // fixed "DEFAULT" sku would collide on the second product. A UUID
+            // fragment is unique per product and passes the sku regex.
+            sku: `DEFAULT-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`,
             price: input.price,
             stock: input.stockOnHand,
           },
@@ -50,6 +54,7 @@ function toCatalogueInput(
     categoryId: input.categoryId ?? null,
     published: input.status === "PUBLISHED",
     variants: backendVariants,
+    images: imageUrls.map((url, position) => ({ url, position })),
   };
 }
 
@@ -105,10 +110,11 @@ export function getMyProduct(id: string): Promise<ProductDetail> {
 export function createProduct(
   input: ProductInput,
   variants: DraftVariantForApi[] = [],
+  imageUrls: string[] = [],
 ): Promise<ProductDetail> {
   return api.request<ProductDetail>("/seller/catalogue", {
     method: "POST",
-    body: JSON.stringify(toCatalogueInput(input, variants)),
+    body: JSON.stringify(toCatalogueInput(input, variants, imageUrls)),
   });
 }
 
@@ -116,13 +122,14 @@ export function updateProduct(
   id: string,
   input: Partial<ProductInput>,
   variants: DraftVariantForApi[] = [],
+  imageUrls: string[] = [],
 ): Promise<ProductDetail> {
   return api.request<ProductDetail>(
     `/seller/catalogue/${encodeURIComponent(id)}`,
     {
       method: "PUT",
       body: JSON.stringify(
-        toCatalogueInput(input as ProductInput, variants),
+        toCatalogueInput(input as ProductInput, variants, imageUrls),
       ),
     },
   );
