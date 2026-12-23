@@ -8,14 +8,17 @@ import {
   PaymentStatusBadge,
 } from "../../../components/account/order-status-badge";
 import { ordersApi, settled } from "../../../lib/api";
+import { forwardedAuth } from "../../../lib/api/server-auth";
 import { formatDate, formatMoney, pluralize } from "../../../lib/format";
 
 export const metadata: Metadata = { title: "Your orders" };
 export const dynamic = "force-dynamic";
 
 export default async function OrdersPage() {
+  // Rendered on the server: forward the session, or the API sees an anonymous
+  // request, answers 401, and the list silently reports no orders at all.
   const page = await settled(
-    ordersApi.listOrders(),
+    ordersApi.listOrders({}, await forwardedAuth()),
     { items: [], page: 1, pageSize: 0, total: 0, hasMore: false },
     "orders",
   );

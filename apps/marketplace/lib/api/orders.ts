@@ -65,10 +65,16 @@ export function placeOrder(input: {
 
 export function listOrders(
   params: { page?: number; pageSize?: number } = {},
+  /** Server renders must pass forwardedAuth(); see ./server-auth. */
+  init: RequestInit = {},
 ): Promise<Paginated<OrderSummary>> {
   return withMockFallback(
     LIST,
-    () => api.request<Paginated<OrderSummary>>(`/orders${queryString(params)}`),
+    () =>
+      api.request<Paginated<OrderSummary>>(
+        `/orders${queryString(params)}`,
+        init,
+      ),
     () => ({
       items: mockCustomerOrders,
       page: 1,
@@ -79,10 +85,18 @@ export function listOrders(
   );
 }
 
-export function getOrder(reference: string): Promise<OrderDetail> {
+export function getOrder(
+  reference: string,
+  /** Server renders must pass forwardedAuth(); see ./server-auth. */
+  init: RequestInit = {},
+): Promise<OrderDetail> {
   return withMockFallback(
     DETAIL,
-    () => api.request<OrderDetail>(`/orders/${encodeURIComponent(reference)}`),
+    () =>
+      api.request<OrderDetail>(
+        `/orders/${encodeURIComponent(reference)}`,
+        init,
+      ),
     () => {
       const order = findMockOrder(reference);
       if (!order) throw new Error(`Order ${reference} was not found.`);
