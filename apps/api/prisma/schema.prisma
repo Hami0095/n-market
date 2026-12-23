@@ -198,6 +198,7 @@ model Store {
   storefrontConfig   StorefrontConfig?
   assistanceRequests SellerAssistanceRequest[]
   followers          StoreFollow[]
+  instagramProfile   StoreInstagramProfile?
   createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
 
@@ -234,6 +235,50 @@ model StoreFollow {
   @@index([userId])
   @@index([storeId])
   @@map("store_follows")
+}
+
+/// A snapshot of the seller's Instagram profile, as Meta returned it.
+///
+/// Kept apart from the store's own `name`, `bio` and `logoUrl` on purpose:
+/// those are the seller's writing and must never be overwritten by an import.
+/// This row is what Instagram said, and the two `use*` flags are the seller's
+/// explicit decision about whether any of it appears in public.
+///
+/// It outlives a disconnect, exactly as curated content does. Deleting it when
+/// a token lapses would strip a seller's public page for a reason they did not
+/// choose and may not even have noticed.
+model StoreInstagramProfile {
+  id              String   @id @default(uuid()) @db.Uuid
+  storeId         String   @unique @db.Uuid
+  store           Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  /// The Instagram professional account this was read from.
+  instagramUserId String
+  username        String
+  /// Instagram's display name, which is not the same thing as the shop's name.
+  name            String?
+  /// `Business` or `Media_Creator`, as Meta words it.
+  accountType     String?
+  /// Null whenever Meta did not return one; see `unavailableFields`.
+  biography       String?  @db.Text
+  /// A copy in this platform's own storage, never Meta's CDN URL: those are
+  /// signed and expire, so a stored link becomes a broken picture.
+  pictureUrl      String?
+  pictureKey      String?
+  followersCount  Int?
+  followsCount    Int?
+  mediaCount      Int?
+  /// Field names Meta did not return on the last sync, so the portal can say
+  /// which ones are unavailable rather than showing them as empty.
+  unavailableFields String[] @default([])
+  /// The seller's own choices. Both default to off: an import never changes a
+  /// public page on its own.
+  useBiography    Boolean  @default(false)
+  usePicture      Boolean  @default(false)
+  syncedAt        DateTime @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("store_instagram_profiles")
 }
 
 model InstagramAccount {

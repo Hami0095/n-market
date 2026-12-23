@@ -223,7 +223,8 @@ connect the account, their posts come across, and they choose what goes on
 their profile and what each post sells.
 
 - `modules/instagram` owns the connection: OAuth (single-use `state` rows, not
-  cookies), token encryption, refresh, and the sync that pulls posts in.
+  cookies), token encryption, the profile import, and the sync that pulls posts
+  in. There is no token refresh — see below.
 - `modules/content` owns the library: visibility, captions, product tagging,
   the public feed, and turning posts into unpublished drafts.
 - `apps/seller-portal/app/content` is the screen; `storefront-content.tsx` in
@@ -235,6 +236,31 @@ Two things are easy to get wrong here.
 stored `scontent…cdninstagram.com` link is a picture that breaks within days.
 Every synced image is copied into our own storage; `StoreContentImage.url` is
 always ours.
+
+**Unified Login, after starting somewhere else.** The integration first spoke
+Instagram API with Instagram Login and could not stay there: Meta states that
+newly created apps cannot set up that API at all. Facebook Login was the other
+option and requires the seller's account to be linked to a Facebook Page, which
+many small sellers do not have. So it is **Unified Login**: the Meta app ID and
+secret plus a login configuration, host `graph.facebook.com`, permissions from
+the dashboard rather than a `scope`, and no refresh — an expiring token asks the
+seller to connect again rather than being renewed behind their back. The catch
+that bites first: `/me` is a business integration system user with no profile
+and no media, so every read resolves the account through
+`/me/assigned_instagram_accounts` and addresses it by id.
+
+**Nothing Instagram has been run against a real Meta app.** Every field fact in
+the provider comes from Meta's documentation. The remaining setup — a business
+portfolio owning the app, a configuration with the "Instagram Login Compatible"
+label, an HTTPS redirect URL, an accepted Instagram Tester invitation — is
+listed in `docs/architecture/integration-architecture.md`.
+
+**An import never overwrites what the seller wrote.** Imported profile data
+lives in `store_instagram_profiles`; `stores.name`, `stores.bio` and
+`stores.logoUrl` are the seller's own and no import path writes them. Showing an
+imported bio or photo in public is a per-field opt-in that defaults to off and
+is applied where the page renders, so turning it off restores their words with
+nothing to put back.
 
 **Content is not catalogue.** A post holds pictures and words. It has no price
 and no stock, and the code must not invent them: a draft made from a post comes

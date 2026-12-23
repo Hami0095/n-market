@@ -63,6 +63,17 @@ export class StoresService {
           },
         },
         _count: { select: { products: { where: { active: true } } } },
+        // Read separately from the store's own branding, and filtered below to
+        // the fields the seller actually opted into.
+        instagramProfile: {
+          select: {
+            username: true,
+            biography: true,
+            pictureUrl: true,
+            useBiography: true,
+            usePicture: true,
+          },
+        },
       },
     });
 
@@ -90,6 +101,7 @@ export class StoresService {
       logoUrl: store.logoUrl,
       coverImageUrl: store.coverImageUrl,
       instagramUsername: store.instagramUsername,
+      instagramProfile: publicInstagramProfile(store.instagramProfile),
       appearance: {
         theme: this.mapTheme(store.theme),
         primaryColor: store.primaryColor,
@@ -241,4 +253,29 @@ export class StoresService {
     if (theme === "CLASSIC") return "ARTISAN";
     return "MINIMAL";
   }
+}
+
+/**
+ * Narrows an imported Instagram profile to what a buyer may see.
+ *
+ * Opt-in is checked per field, so a seller who wanted the photo but not the
+ * bio gets exactly that. A field that is switched on but empty — Instagram
+ * stopped returning it — comes out null rather than as an empty line on the
+ * page. Follower counts, the account type and Instagram's display name are
+ * never published: the seller imported them to look at, not to broadcast.
+ */
+function publicInstagramProfile(
+  profile: {
+    username: string;
+    biography: string | null;
+    pictureUrl: string | null;
+    useBiography: boolean;
+    usePicture: boolean;
+  } | null,
+) {
+  if (!profile) return null;
+  const biography = profile.useBiography ? profile.biography : null;
+  const pictureUrl = profile.usePicture ? profile.pictureUrl : null;
+  if (!biography && !pictureUrl) return null;
+  return { username: profile.username, biography, pictureUrl };
 }

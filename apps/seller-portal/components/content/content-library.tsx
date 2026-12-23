@@ -33,6 +33,7 @@ import { useState } from "react";
 import { PageHeading } from "../layout/portal-shell";
 import { contentApi, instagramApi } from "../../lib/api";
 import { ContentPostEditor } from "./content-post-editor";
+import { InstagramProfileCard } from "./instagram-profile-card";
 
 const TABS: Array<{ value: StoreContentStatus | "ALL"; label: string }> = [
   { value: "ALL", label: "All" },
@@ -267,6 +268,9 @@ export function ContentLibrary() {
             : " · not synced yet"}
         </p>
       )}
+
+      {/* Imported profile ----------------------------------------- */}
+      <InstagramProfileCard />
 
       {/* Untagged warning ----------------------------------------- */}
       {counts && counts.untagged > 0 ? (

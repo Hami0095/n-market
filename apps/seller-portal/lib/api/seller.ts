@@ -59,6 +59,10 @@ function toStoreView(store: SellerStore): SellerStoreView {
     logoUrl: store.logoUrl,
     coverImageUrl: store.coverImageUrl,
     instagramUsername: store.instagramUsername,
+    // The imported Instagram profile is read from /instagram/profile, which
+    // carries the seller's own opt-in state. This endpoint is about the store
+    // the seller wrote, so it reports none.
+    instagramProfile: null,
     appearance: {
       theme: THEME_FROM_API[store.theme],
       primaryColor: store.primaryColor,

@@ -91,6 +91,13 @@ export class ApiClient {
     });
   }
 
+  googleAuth(token: string): Promise<AuthResult> {
+    return this.request("/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  }
+
   me(): Promise<UserSummary> {
     return this.request("/users/me");
   }

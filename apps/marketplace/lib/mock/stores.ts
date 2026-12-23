@@ -188,6 +188,9 @@ export const mockStores: PublicStore[] = seeds.map((seed) => ({
   logoUrl: placeholderStoreLogo(seed.username),
   coverImageUrl: placeholderCover(seed.username),
   instagramUsername: seed.instagramUsername,
+  // No sample imported profile. Sample branding is harmless; a sample bio
+  // attributed to a real seller's Instagram account is not.
+  instagramProfile: null,
   appearance: {
     theme: seed.theme,
     primaryColor: seed.primaryColor,

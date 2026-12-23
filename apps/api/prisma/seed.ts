@@ -56,6 +56,13 @@ const CATEGORIES = [
   { name: "Pantry", slug: "pantry" },
   { name: "Stationery", slug: "stationery" },
   { name: "Winterwear", slug: "winterwear" },
+  // From the catalogue seed written on main, kept so the products that came
+  // with it stay in the categories they were filed under.
+  { name: "Women's Fashion", slug: "womens-fashion" },
+  { name: "Accessories", slug: "accessories" },
+  { name: "Home Decor", slug: "home-decor" },
+  { name: "Footwear", slug: "footwear" },
+  { name: "Kids & Baby", slug: "kids-baby" },
 ] as const;
 
 type SeedProduct = {
@@ -66,7 +73,12 @@ type SeedProduct = {
   /** Rupees. Written to Decimal(12,2), never to a float. */
   price: number;
   stock: number;
-  variants?: Array<{ suffix: string; attributes: Record<string, string> }>;
+  variants?: Array<{
+    suffix: string;
+    attributes: Record<string, string>;
+    /** Overrides the product price, for a size that really does cost more. */
+    price?: number;
+  }>;
 };
 
 type SeedStore = {
@@ -341,6 +353,314 @@ const STORES: SeedStore[] = [
       },
     ],
   },
+  /*
+   * The four shops below came from the catalogue seed written on `main`.
+   * Carried across rather than dropped in the merge: the products, prices,
+   * sizes and colours are somebody else's work and are better than what this
+   * file had.
+   *
+   * Two things did not come across. That seed hashed a real password —
+   * `Password123!` — onto every account and printed it; a working credential
+   * does not belong in version control, so these accounts are passwordless
+   * like the rest, and `prisma/dev-login.ts` is how you get into one. And it
+   * bailed out entirely when any store already existed, which meant it did
+   * nothing at all against a database that had been seeded once; everything
+   * here is upserted instead.
+   */
+  {
+    name: "Karachi Threads",
+    slug: "karachi-threads",
+    bio: "Curated women's wear inspired by Karachi's vibrant culture — lawn suits, embroidered kameez, and contemporary silhouettes.",
+    instagram: "karachi.threads",
+    theme: StoreTheme.MINIMAL,
+    primary: "#c2410c",
+    secondary: "#FDF4EE",
+    phone: "03001111111",
+    email: "amna@karachi-threads.test",
+    products: [
+      {
+        name: "Floral Lawn Suit",
+        slug: "floral-lawn-suit",
+        category: "womens-fashion",
+        description:
+          "A breezy three-piece lawn suit with hand-block floral print. Includes printed dupatta and dyed trouser.",
+        price: 3200,
+        stock: 55,
+        variants: [
+          { suffix: "S", attributes: { size: "S" } },
+          { suffix: "M", attributes: { size: "M" } },
+          { suffix: "L", attributes: { size: "L" } },
+          { suffix: "XL", attributes: { size: "XL" }, price: 3400 },
+        ],
+      },
+      {
+        name: "Embroidered Chikan Kameez",
+        slug: "embroidered-chikan-kameez",
+        category: "womens-fashion",
+        description:
+          "Delicate chikankari embroidery on soft cotton voile. Perfect for formal evenings and eid gatherings.",
+        price: 4200,
+        stock: 23,
+        variants: [
+          { suffix: "S", attributes: { size: "S" } },
+          { suffix: "M", attributes: { size: "M" } },
+          { suffix: "L", attributes: { size: "L" } },
+        ],
+      },
+      {
+        name: "Cotton Palazzo Co-Ord Set",
+        slug: "cotton-palazzo-coord-set",
+        category: "womens-fashion",
+        description:
+          "Relaxed cotton crop top paired with wide-leg palazzo trousers. Effortlessly chic for summer.",
+        price: 2800,
+        stock: 63,
+        variants: [
+          { suffix: "S-SAGE", attributes: { size: "S", colour: "Sage" } },
+          { suffix: "M-SAGE", attributes: { size: "M", colour: "Sage" } },
+          { suffix: "L-SAGE", attributes: { size: "L", colour: "Sage" } },
+          { suffix: "S-ROSE", attributes: { size: "S", colour: "Rose" } },
+          { suffix: "M-ROSE", attributes: { size: "M", colour: "Rose" } },
+        ],
+      },
+      {
+        name: "Hand-block Printed Dupatta",
+        slug: "hand-block-printed-dupatta",
+        category: "accessories",
+        description:
+          "Artisan hand-block printed pure cotton dupatta. Each piece is unique — slight variations are part of its charm.",
+        price: 1200,
+        stock: 55,
+        variants: [
+          { suffix: "MULTI", attributes: { colour: "Multicolour" } },
+          { suffix: "INDIGO", attributes: { colour: "Indigo" } },
+        ],
+      },
+      {
+        name: "Linen Shirt Dress",
+        slug: "linen-shirt-dress",
+        category: "womens-fashion",
+        description:
+          "Oversized linen shirt dress with statement buttons. Pairs effortlessly with flats or sneakers.",
+        price: 3800,
+        stock: 38,
+        variants: [
+          { suffix: "XS", attributes: { size: "XS" } },
+          { suffix: "S", attributes: { size: "S" } },
+          { suffix: "M", attributes: { size: "M" } },
+          { suffix: "L", attributes: { size: "L" } },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Lahore Luxe",
+    slug: "lahore-luxe",
+    bio: "Handcrafted accessories from the heart of Lahore. Statement bags, jewellery, and pieces made by master artisans.",
+    instagram: "lahore.luxe",
+    theme: StoreTheme.MINIMAL,
+    primary: "#7c3aed",
+    secondary: "#F3EEFF",
+    phone: "03212222222",
+    email: "hira@lahore-luxe.test",
+    products: [
+      {
+        name: "Handcrafted Leather Tote",
+        slug: "handcrafted-leather-tote",
+        category: "accessories",
+        description:
+          "Full-grain leather tote handstitched in Lahore. Spacious interior, brass hardware, and an antique brass zipper pocket.",
+        price: 6800,
+        stock: 13,
+        variants: [
+          { suffix: "TAN", attributes: { colour: "Tan" } },
+          { suffix: "BLACK", attributes: { colour: "Black" } },
+        ],
+      },
+      {
+        name: "Silver Jhumka Earrings",
+        slug: "silver-jhumka-earrings",
+        category: "accessories",
+        description:
+          "92.5 sterling silver jhumkas with intricate filigree work and a single freshwater pearl drop.",
+        price: 2200,
+        stock: 20,
+      },
+      {
+        name: "Kundan Choker Set",
+        slug: "kundan-choker-set",
+        category: "accessories",
+        description:
+          "Traditional kundan choker with matching maang tikka and jhumka earrings. Set in gold-plated brass with green onyx stones.",
+        price: 4200,
+        stock: 11,
+        variants: [
+          { suffix: "ONYX", attributes: { stone: "Green onyx" } },
+          { suffix: "RUBY", attributes: { stone: "Ruby red" } },
+        ],
+      },
+      {
+        name: "Ratan Clutch Bag",
+        slug: "ratan-clutch-bag",
+        category: "accessories",
+        description:
+          "Hand-woven ratan clutch with a silk lining and magnetic clasp. Light and perfect for weddings.",
+        price: 1800,
+        stock: 27,
+        variants: [
+          { suffix: "NATURAL", attributes: { colour: "Natural" } },
+          { suffix: "BLACK", attributes: { colour: "Black" } },
+        ],
+      },
+      {
+        name: "Oxidised Cuff Bracelet",
+        slug: "oxidised-cuff-bracelet",
+        category: "accessories",
+        description:
+          "Bold oxidised silver cuff with traditional Mughal-era engravings. One size, adjustable.",
+        price: 950,
+        stock: 25,
+      },
+    ],
+  },
+  {
+    name: "Desi Casa",
+    slug: "desi-casa",
+    bio: "Artisan home decor celebrating Pakistan's rich craft traditions — pottery, block prints, and handmade treasures.",
+    instagram: "desi.casa",
+    theme: StoreTheme.CLASSIC,
+    primary: "#92400e",
+    secondary: "#FAF1E6",
+    phone: "03333333333",
+    email: "zara@desi-casa.test",
+    products: [
+      {
+        name: "Hand-painted Pottery Vase",
+        slug: "hand-painted-pottery-vase",
+        category: "home-decor",
+        description:
+          "Wheel-thrown terracotta vase with hand-painted blue and white geometric patterns. Signed by the artisan.",
+        price: 1800,
+        stock: 16,
+        variants: [
+          { suffix: "SMALL", attributes: { size: "Small (20cm)" } },
+          {
+            suffix: "LARGE",
+            attributes: { size: "Large (35cm)" },
+            price: 3200,
+          },
+        ],
+      },
+      {
+        name: "Ralli Patchwork Cushion Cover",
+        slug: "ralli-patchwork-cushion-cover",
+        category: "home-decor",
+        description:
+          "Traditional Sindhi ralli patchwork cushion cover made from upcycled fabrics. 45x45cm, zip closure.",
+        price: 1100,
+        stock: 32,
+        variants: [
+          { suffix: "RED", attributes: { colour: "Red and gold" } },
+          { suffix: "BLUE", attributes: { colour: "Blue and white" } },
+        ],
+      },
+      {
+        name: "Camel Bone Mirror Frame",
+        slug: "camel-bone-mirror-frame",
+        category: "home-decor",
+        description:
+          "Intricate camel bone inlay frame with a bevelled mirror. A statement piece for any room. 40x50cm.",
+        price: 4500,
+        stock: 5,
+      },
+      {
+        name: "Block Print Table Runner",
+        slug: "block-print-table-runner",
+        category: "home-decor",
+        description:
+          "Cotton table runner with hand-block printed indigo floral motifs. 40x150cm. Machine washable.",
+        price: 1400,
+        stock: 38,
+        variants: [
+          { suffix: "INDIGO", attributes: { colour: "Indigo" } },
+          { suffix: "TERRACOTTA", attributes: { colour: "Terracotta" } },
+        ],
+      },
+      {
+        name: "Mango Wood Serving Board",
+        slug: "mango-wood-serving-board",
+        category: "home-decor",
+        description:
+          "Live-edge mango wood charcuterie and serving board. Each piece has a unique grain. Food safe, oiled finish.",
+        price: 1800,
+        stock: 16,
+        variants: [
+          { suffix: "SMALL", attributes: { size: "Small" } },
+          { suffix: "LARGE", attributes: { size: "Large" }, price: 2200 },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Sole Society",
+    slug: "sole-society",
+    bio: "Traditional and contemporary Pakistani footwear. Khussa, mojari, and leather sandals crafted by master cobblers.",
+    instagram: "sole.society",
+    theme: StoreTheme.MINIMAL,
+    primary: "#1d4ed8",
+    secondary: "#EAF0FF",
+    phone: "03444444444",
+    email: "farhan@sole-society.test",
+    products: [
+      {
+        name: "Embroidered Khussa",
+        slug: "embroidered-khussa",
+        category: "footwear",
+        description:
+          "Handstitched leather khussa with silk thread embroidery. Traditional Punjabi craftsmanship for modern feet.",
+        price: 2800,
+        stock: 40,
+        variants: [
+          { suffix: "37", attributes: { size: "37" } },
+          { suffix: "38", attributes: { size: "38" } },
+          { suffix: "39", attributes: { size: "39" } },
+          { suffix: "40", attributes: { size: "40" } },
+          { suffix: "41", attributes: { size: "41" } },
+        ],
+      },
+      {
+        name: "Kolhapuri Sandal",
+        slug: "kolhapuri-sandal",
+        category: "footwear",
+        description:
+          "Hand-stitched leather Kolhapuri sandals with a traditional toe-ring fastening. Durable and breathable.",
+        price: 1600,
+        stock: 43,
+        variants: [
+          { suffix: "37", attributes: { size: "37" } },
+          { suffix: "38", attributes: { size: "38" } },
+          { suffix: "39", attributes: { size: "39" } },
+          { suffix: "40", attributes: { size: "40" } },
+        ],
+      },
+      {
+        name: "Leather Mojari",
+        slug: "leather-mojari",
+        category: "footwear",
+        description:
+          "Classic pointed-toe mojari in vegetable-tanned leather. Lightweight with a padded insole for all-day comfort.",
+        price: 3200,
+        stock: 35,
+        variants: [
+          { suffix: "39-BROWN", attributes: { size: "39", colour: "Brown" } },
+          { suffix: "40-BROWN", attributes: { size: "40", colour: "Brown" } },
+          { suffix: "41-BROWN", attributes: { size: "41", colour: "Brown" } },
+          { suffix: "39-BLACK", attributes: { size: "39", colour: "Black" } },
+          { suffix: "40-BLACK", attributes: { size: "40", colour: "Black" } },
+        ],
+      },
+    ],
+  },
   {
     name: "Meher Stationery",
     slug: "meherstationery",
@@ -545,10 +865,10 @@ async function seedProduct(
         storeId,
         sku,
         attributes: variant.attributes as Prisma.InputJsonValue,
-        price: new Prisma.Decimal(product.price),
+        price: new Prisma.Decimal(variant.price ?? product.price),
       },
       update: {
-        price: new Prisma.Decimal(product.price),
+        price: new Prisma.Decimal(variant.price ?? product.price),
         attributes: variant.attributes as Prisma.InputJsonValue,
       },
       select: { id: true },
