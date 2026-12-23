@@ -7,13 +7,13 @@ import { AdminShell } from "../components/layout/admin-shell";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: { default: "Administration", template: "%s · Administration" },
-  description: "Platform operations for the marketplace.",
+  title: { default: "Trinklin Admin", template: "%s · Trinklin Admin" },
+  description: "Platform operations for Trinklin.",
   robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#202020",
+  themeColor: "#251337",
   width: "device-width",
   initialScale: 1,
 };

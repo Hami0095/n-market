@@ -17,7 +17,7 @@ import { SectionHeader } from "../../components/marketing/section-header";
 export const metadata: Metadata = {
   title: "Become a seller",
   description:
-    "Open your own online store, import your Instagram catalogue, and sell across the marketplace.",
+    "Open your own Trinklin shop, import your Instagram catalogue, and reach customers across the platform.",
 };
 
 /** Seller URL lives in the separate seller-portal app. */

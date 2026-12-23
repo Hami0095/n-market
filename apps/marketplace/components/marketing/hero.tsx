@@ -61,7 +61,7 @@ export function Hero({
 
           <p className="mt-6 max-w-lg text-base leading-relaxed text-neutral-600 text-pretty sm:text-lg">
             Hundreds of Pakistani makers and Instagram businesses, each with
-            their own store. Browse the marketplace, or shop a brand&rsquo;s
+            their own shop on Trinklin. Browse, or visit a brand&rsquo;s
             storefront the way they intended it.
           </p>
 

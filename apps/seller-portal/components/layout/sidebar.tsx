@@ -2,7 +2,8 @@
 
 import { Button, cn } from "@marketplace/ui";
 import { motion } from "framer-motion";
-import { ExternalLink, Home, Store } from "lucide-react";
+import { ExternalLink } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { config } from "../../lib/config";
@@ -32,34 +33,29 @@ export function SidebarContent({
         <Link
           href="/"
           onClick={onNavigate}
-          className="flex items-center gap-2.5 text-sm font-medium"
+          className="flex items-center gap-2.5"
+          aria-label="Trinklin Seller home"
         >
-          <span
-            aria-hidden="true"
-            className="grid h-7 w-7 place-items-center rounded-md bg-lime text-ink"
-          >
-            <Store className="h-3.5 w-3.5" />
-          </span>
-          <span className="truncate">{storeName ?? "Your store"}</span>
+          <Image
+            src="/trinklin/logo/trinklin-ink.svg"
+            alt="Trinklin"
+            width={88}
+            height={22}
+            className="h-5.5 w-auto"
+          />
         </Link>
-        {storeUsername ? (
-          <p className="mt-1 truncate pl-9.5 text-xs text-neutral-500">
-            @{storeUsername}
+        {storeName ? (
+          <p className="mt-2 truncate text-xs font-medium text-neutral-600">
+            {storeName}
           </p>
+        ) : null}
+        {storeUsername ? (
+          <p className="truncate text-xs text-neutral-400">@{storeUsername}</p>
         ) : null}
       </div>
 
       <nav aria-label="Seller sections" className="flex-1 px-2">
         <ul className="space-y-0.5">
-          <li>
-            <SidebarLink
-              href="/"
-              label="Home"
-              icon={Home}
-              active={pathname === "/"}
-              onNavigate={onNavigate}
-            />
-          </li>
           {SELLER_SECTIONS.map((section) => (
             <li key={section.href}>
               <SidebarLink
