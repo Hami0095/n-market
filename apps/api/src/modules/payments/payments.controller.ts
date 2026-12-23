@@ -1,12 +1,17 @@
 import {
   BadRequestException,
   Controller,
+  Headers,
   HttpCode,
+  NotFoundException,
   Param,
   Post,
+  Query,
   Req,
+  UnauthorizedException,
   UseGuards,
 } from "@nestjs/common";
+import { timingSafeEqual } from "node:crypto";
 import { AccessTokenGuard } from "../../common/auth/access-token.guard";
 import type { AuthenticatedUser } from "../../common/auth/auth.types";
 import { CurrentUser } from "../../common/auth/current-user.decorator";
@@ -70,4 +75,49 @@ export class PaymentsController {
       request.headers as Record<string, string | undefined>,
     );
   }
+
+  /**
+   * Settles payments a webhook never resolved.
+   *
+   * Stripe retries a failed delivery for a while and then stops. Without this,
+   * a buyer whose webhook was missed stays charged with an order nobody ever
+   * confirms. Meant to be called on a schedule -- a Vercel Cron entry, a cron
+   * job, a CI timer -- not by a person.
+   *
+   * There is no session here, for the same reason the webhook has none: the
+   * caller is a machine. It is authenticated by a shared key compared in
+   * constant time. With no key configured the route does not exist at all,
+   * rather than standing open.
+   */
+  @Post("reconcile")
+  @HttpCode(200)
+  reconcile(
+    @Headers("x-reconcile-key") presented: string | undefined,
+    @Query("olderThanMinutes") olderThanMinutes?: string,
+    @Query("limit") limit?: string,
+  ) {
+    const expected = process.env.PAYMENT_RECONCILE_KEY?.trim();
+    if (!expected) throw new NotFoundException();
+    if (!presented || !constantTimeEquals(presented, expected))
+      throw new UnauthorizedException("Invalid reconciliation key.");
+
+    return this.payments.reconcilePending({
+      olderThanMinutes: positiveInt(olderThanMinutes),
+      limit: positiveInt(limit),
+    });
+  }
+}
+
+/** Compares without leaking, through timing, how much of a key was right. */
+function constantTimeEquals(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
+function positiveInt(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
