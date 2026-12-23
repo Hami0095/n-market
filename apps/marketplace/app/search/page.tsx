@@ -8,7 +8,7 @@ import { productsApi, settled, storesApi } from "../../lib/api";
 
 export const metadata: Metadata = {
   title: "Search",
-  description: "Search products and stores across the marketplace.",
+  description: "Search products and stores across Trinklin.",
 };
 
 export const dynamic = "force-dynamic";

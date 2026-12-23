@@ -154,7 +154,7 @@ export default function CategoriesPage() {
               title="Delete this category?"
               description={
                 deleting
-                  ? `${pluralize(deleting.productCount, "product")} across the marketplace are classified under "${deleting.name}". They will lose this category.`
+                  ? `${pluralize(deleting.productCount, "product")} across Trinklin are classified under "${deleting.name}". They will lose this category.`
                   : undefined
               }
               size="sm"
@@ -227,7 +227,7 @@ function CreateDialog({
             </Field>
             <Field
               label="URL slug"
-              hint="Appears in marketplace links."
+              hint="Appears in Trinklin category links."
               error={form.formState.errors.slug?.message}
             >
               {(field) => (

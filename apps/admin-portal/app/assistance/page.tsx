@@ -34,7 +34,7 @@ import { assistanceApi } from "../../lib/api";
 /**
  * Assisted setup queue.
  *
- * Sellers who have asked N-Market to build their store. Picking one up does not
+ * Sellers who have asked Trinklin to build their store. Picking one up does not
  * grant any access: an administrator asks for named permissions and a duration,
  * and the SELLER decides. Until they approve it, nothing on a seller's store can
  * be touched from here.

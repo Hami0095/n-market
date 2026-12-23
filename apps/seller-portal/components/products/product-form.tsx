@@ -167,7 +167,7 @@ export function ProductForm({
       <Card padding="lg">
         <h2 className="text-sm font-medium">Images</h2>
         <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-          The first image is used across the marketplace. Square or portrait
+          The first image is used across Trinklin. Square or portrait
           photographs work best.
         </p>
         <Separator className="my-5" />
@@ -266,7 +266,7 @@ export function ProductForm({
               label="Published"
               description={
                 field.value === "PUBLISHED"
-                  ? "Visible on your storefront and across the marketplace."
+                  ? "Visible on your storefront and across Trinklin."
                   : "Saved as a draft. Only you can see it."
               }
               checked={field.value === "PUBLISHED"}

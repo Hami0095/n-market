@@ -443,8 +443,8 @@ export default function SettingsPage() {
               }
               description={
                 data.published
-                  ? "Customers can visit your store and your products appear across the marketplace."
-                  : "Only you can see your store. Nothing appears on the marketplace."
+                  ? "Customers can visit your store and your products appear across Trinklin."
+                  : "Only you can see your store. Nothing appears on Trinklin."
               }
               checked={data.published}
               onCheckedChange={() => setPublishDialog(true)}

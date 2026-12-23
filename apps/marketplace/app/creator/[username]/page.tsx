@@ -294,9 +294,7 @@ function PublishedCreatorPage({
       ) : null}
 
       <StoreFooter theme={theme} name={store.name}>
-        <span style={{ color: "var(--store-muted)" }}>
-          Sold on the marketplace
-        </span>
+        <span style={{ color: "var(--store-muted)" }}>Sold on Trinklin</span>
       </StoreFooter>
     </StorefrontRoot>
   );

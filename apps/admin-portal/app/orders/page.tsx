@@ -39,7 +39,7 @@ export default function AdminOrdersPage() {
       <PageBody>
         <AdminHeading
           title="Orders"
-          description="Every order placed across the marketplace. Fulfilment stays with the seller."
+          description="Every order placed across Trinklin. Fulfilment stays with the seller."
         />
 
         <Input
