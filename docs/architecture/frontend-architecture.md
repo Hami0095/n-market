@@ -12,8 +12,10 @@ Applications must use server-side trust boundaries, accessible components and re
 | Seller portal               | `@marketplace/seller` | 3002 | Sellers       |
 | Administration              | `@marketplace/admin`  | 3003 | Platform team |
 
-Storefronts are routes of the marketplace app (`/store/[username]`), not an
-application per seller. Admin navigation is deliberately separate from seller
+Creator pages are routes of the marketplace app (`/creator/[username]`), not an
+application per seller. One seller has one public page: identity, posts and
+catalogue together. `/store/[username]` is a permanent redirect kept only so
+handles already shared in an Instagram bio keep working. Admin navigation is deliberately separate from seller
 navigation: different people, different authority, and the two must never look
 interchangeable.
 

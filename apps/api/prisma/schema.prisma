@@ -61,26 +61,26 @@ enum StoreTheme {
 }
 
 model User {
-  id              String          @id @default(uuid()) @db.Uuid
-  role            Role[]          @default([CUSTOMER])
-  status          UserStatus      @default(ACTIVE)
-  firstName       String?
-  lastName        String?
-  profileImageUrl String?
-  passwordHash    String?
-  contacts        UserContact[]
-  addresses       Address[]
-  sessions        UserSession[]
-  tokens          IdentityToken[]
-  carts           Cart[]
-  orders          Order[]
-  wishlists       Wishlist[]
-  storeFollows    StoreFollow[]
-  sellerProfile   SellerProfile?
+  id                 String                    @id @default(uuid()) @db.Uuid
+  role               Role[]                    @default([CUSTOMER])
+  status             UserStatus                @default(ACTIVE)
+  firstName          String?
+  lastName           String?
+  profileImageUrl    String?
+  passwordHash       String?
+  contacts           UserContact[]
+  addresses          Address[]
+  sessions           UserSession[]
+  tokens             IdentityToken[]
+  carts              Cart[]
+  orders             Order[]
+  wishlists          Wishlist[]
+  storeFollows       StoreFollow[]
+  sellerProfile      SellerProfile?
   assignedAssistance SellerAssistanceRequest[] @relation("AssistanceAssignee")
   delegatedAccess    DelegatedAccessGrant[]    @relation("DelegatedAdmin")
-  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+  createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
 
   @@map("users")
 }
@@ -158,49 +158,70 @@ model IdentityToken {
 }
 
 model SellerProfile {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @unique @db.Uuid
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  displayName String
-  verified    Boolean  @default(false)
-  stores      Store[]
-  onboarding          SellerOnboardingProgress?
-  assistanceRequests  SellerAssistanceRequest[]
-  delegatedGrants     DelegatedAccessGrant[]
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  id                 String                    @id @default(uuid()) @db.Uuid
+  userId             String                    @unique @db.Uuid
+  user               User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName        String
+  verified           Boolean                   @default(false)
+  stores             Store[]
+  onboarding         SellerOnboardingProgress?
+  assistanceRequests SellerAssistanceRequest[]
+  delegatedGrants    DelegatedAccessGrant[]
+  createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
 
   @@map("seller_profiles")
 }
 
 model Store {
-  id                String             @id @default(uuid()) @db.Uuid
-  sellerId          String             @db.Uuid
-  seller            SellerProfile      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-  name              String
-  slug              String             @unique
-  bio               String?            @db.Text
-  contactEmail      String?
-  contactPhone      String?
-  logoUrl           String?
-  primaryColor      String             @default("#171717")
-  secondaryColor    String             @default("#f5f1eb")
-  theme             StoreTheme         @default(MINIMAL)
-  instagramUsername String?
-  active            Boolean            @default(true)
-  instagram         InstagramAccount[]
-  products          Product[]
-  variants          ProductVariant[]
-  storefrontConfig    StorefrontConfig?
-  assistanceRequests  SellerAssistanceRequest[]
-  followers           StoreFollow[]
-  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+  id                 String                    @id @default(uuid()) @db.Uuid
+  sellerId           String                    @db.Uuid
+  seller             SellerProfile             @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  name               String
+  slug               String                    @unique
+  bio                String?                   @db.Text
+  contactEmail       String?
+  contactPhone       String?
+  logoUrl            String?
+  /// Wide banner across the top of the seller's public page. Optional: a shop
+  /// without one still reads, it simply has no band.
+  coverImageUrl      String?
+  primaryColor       String                    @default("#171717")
+  secondaryColor     String                    @default("#f5f1eb")
+  theme              StoreTheme                @default(MINIMAL)
+  instagramUsername  String?
+  active             Boolean                   @default(true)
+  instagram          InstagramAccount[]
+  contentPosts       StoreContentPost[]
+  products           Product[]
+  variants           ProductVariant[]
+  storefrontConfig   StorefrontConfig?
+  assistanceRequests SellerAssistanceRequest[]
+  followers          StoreFollow[]
+  createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
 
   @@index([sellerId])
   @@map("stores")
 }
 
+/// Lifecycle of a store's Instagram link.
+///
+/// A token that Meta has expired or the seller has revoked is not deleted: the
+/// row stays so the portal can say *why* the connection stopped working and
+/// ask for a reconnection, instead of silently showing "not connected".
+enum InstagramAccountState {
+  CONNECTED
+  EXPIRED
+  REVOKED
+  ERROR
+}
+
+/// A customer following a seller.
+///
+/// Two of these were built in parallel. This one is kept and the other was
+/// removed, so one table stands behind following rather than two — see the
+/// migration that drops `store_followers`.
 model StoreFollow {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
@@ -216,17 +237,46 @@ model StoreFollow {
 }
 
 model InstagramAccount {
-  id                   String    @id @default(uuid()) @db.Uuid
-  storeId              String    @db.Uuid
-  store                Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  id                   String                @id @default(uuid()) @db.Uuid
+  storeId              String                @db.Uuid
+  store                Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
   instagramUserId      String
   username             String
+  /// AES-256-GCM ciphertext. The plaintext token never leaves the API process,
+  /// is never returned by any endpoint and is never written to a log.
   accessTokenEncrypted String
-  expiresAt            DateTime? @db.Timestamptz(3)
-  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  /// Scopes Meta actually granted, which can be narrower than those requested.
+  scopes               String[]              @default([])
+  state                InstagramAccountState @default(CONNECTED)
+  /// Why the connection stopped working, in words the seller can act on.
+  stateMessage         String?
+  expiresAt            DateTime?             @db.Timestamptz(3)
+  lastSyncedAt         DateTime?             @db.Timestamptz(3)
+  createdAt            DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @db.Timestamptz(3)
 
   @@unique([storeId, instagramUserId])
+  @@index([storeId, state])
   @@map("instagram_accounts")
+}
+
+/// A short-lived, single-use record of an OAuth attempt.
+///
+/// The `state` parameter sent to Meta is stored here rather than in a cookie,
+/// so the callback can prove the redirect belongs to a flow this server
+/// started, for this store, and has not already been used.
+model InstagramOAuthState {
+  state       String    @id
+  storeId     String    @db.Uuid
+  /// The seller (or assisting admin) who started the flow, for the audit trail.
+  initiatedBy String    @db.Uuid
+  consumedAt  DateTime? @db.Timestamptz(3)
+  expiresAt   DateTime  @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([storeId])
+  @@index([expiresAt])
+  @@map("instagram_oauth_states")
 }
 
 model Category {
@@ -242,21 +292,22 @@ model Category {
 }
 
 model Product {
-  id          String           @id @default(uuid()) @db.Uuid
-  storeId     String           @db.Uuid
-  store       Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  categoryId  String?          @db.Uuid
-  category    Category?        @relation(fields: [categoryId], references: [id])
+  id          String                   @id @default(uuid()) @db.Uuid
+  storeId     String                   @db.Uuid
+  store       Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  categoryId  String?                  @db.Uuid
+  category    Category?                @relation(fields: [categoryId], references: [id])
   name        String
   slug        String
   description String?
-  active      Boolean          @default(true)
+  active      Boolean                  @default(true)
   variants    ProductVariant[]
   images      ProductImage[]
   cartItems   CartItem[]
   wishlists   WishlistItem[]
-  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  contentTags StoreContentProductTag[]
+  createdAt   DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                 @updatedAt @db.Timestamptz(3)
 
   @@unique([storeId, slug])
   @@index([categoryId, active])
@@ -640,9 +691,9 @@ enum StorefrontFontPreset {
 /// `published*` is what customers see. They are separate columns so a draft is
 /// never visible before the seller publishes it.
 model StorefrontConfig {
-  id        String @id @default(uuid()) @db.Uuid
-  storeId   String @unique @db.Uuid
-  store     Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  id      String @id @default(uuid()) @db.Uuid
+  storeId String @unique @db.Uuid
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   /// Validated against `storefrontThemeSchema` in @marketplace/validation.
   draftTheme        Json
@@ -711,12 +762,12 @@ model SellerAssistanceRequest {
   storeId         String?       @db.Uuid
   store           Store?        @relation(fields: [storeId], references: [id], onDelete: SetNull)
 
-  status         AssistanceRequestStatus @default(REQUESTED)
+  status          AssistanceRequestStatus @default(REQUESTED)
   /// What the seller said they need help with.
-  note           String?                 @db.Text
+  note            String?                 @db.Text
   /// The admin who picked the request up.
-  assignedAdminId String?                @db.Uuid
-  assignedAdmin   User?                  @relation("AssistanceAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  assignedAdminId String?                 @db.Uuid
+  assignedAdmin   User?                   @relation("AssistanceAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
 
   grants      DelegatedAccessGrant[]
   completedAt DateTime?              @db.Timestamptz(3)
@@ -740,6 +791,7 @@ enum DelegatedPermission {
   PRODUCT_EDIT
   PRODUCT_IMAGE_MANAGE
   CATALOGUE_MANAGE
+  STORE_CONTENT_MANAGE
 }
 
 enum DelegatedAccessStatus {
@@ -783,3 +835,121 @@ model DelegatedAccessGrant {
   @@index([adminId, status])
   @@map("delegated_access_grants")
 }
+
+/// ---------------------------------------------------------------------------
+/// Store content library
+/// ---------------------------------------------------------------------------
+
+/// Where a content post came from.
+///
+/// INSTAGRAM posts are mirrored from the seller's connected account; UPLOAD
+/// posts were created in the portal. The source is kept because it decides
+/// what a re-sync is allowed to overwrite.
+enum StoreContentSource {
+  INSTAGRAM
+  UPLOAD
+}
+
+/// A content post is pictures, or it is not brought in at all.
+///
+/// There is deliberately no VIDEO member. Video was removed rather than left
+/// unimplemented: a kind the sync cannot mirror is a kind every reader has to
+/// handle and no writer can ever produce.
+enum StoreContentKind {
+  IMAGE
+  CAROUSEL
+}
+
+/// Visibility of one content post on the storefront.
+///
+/// A freshly synced post is PENDING: present in the portal, invisible to
+/// customers. Importing someone's Instagram never publishes anything on its
+/// own — the seller decides what appears on their profile.
+enum StoreContentStatus {
+  PENDING
+  VISIBLE
+  HIDDEN
+}
+
+/// One post on a seller's public profile.
+///
+/// This is content, not catalogue. It carries pictures and words, and links to
+/// products the seller has tagged — it never carries a price or a stock count
+/// of its own, because an Instagram post does not contain those.
+model StoreContentPost {
+  id      String @id @default(uuid()) @db.Uuid
+  storeId String @db.Uuid
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  source StoreContentSource @default(INSTAGRAM)
+  kind   StoreContentKind   @default(IMAGE)
+  status StoreContentStatus @default(PENDING)
+
+  /// The caption as Instagram holds it. Kept verbatim so a re-sync can tell
+  /// whether the seller has since edited it.
+  sourceCaption String? @db.Text
+  /// The seller's own words for the storefront, when they want different ones.
+  caption       String? @db.Text
+  /// Short title shown over the tile. Plain text only — never markup.
+  headline      String?
+
+  /// Instagram's media id, absent for an uploaded post.
+  externalId String?
+  /// Instagram's own permalink, shown so the seller can confirm the post.
+  permalink  String?
+  postedAt   DateTime @db.Timestamptz(3)
+  /// Manual order on the profile; ties are broken by `postedAt` descending.
+  position   Int      @default(0)
+
+  images      StoreContentImage[]
+  productTags StoreContentProductTag[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([storeId, source, externalId])
+  @@index([storeId, status, postedAt])
+  @@map("store_content_posts")
+}
+
+/// One picture belonging to a content post.
+///
+/// `url` is always our own copy. Instagram's CDN URLs are signed and carry an
+/// expiry, so a stored `scontent.cdninstagram.com` link is a picture that
+/// breaks within days — media is mirrored into our storage on sync instead.
+model StoreContentImage {
+  id     String           @id @default(uuid()) @db.Uuid
+  postId String           @db.Uuid
+  post   StoreContentPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  url        String
+  storageKey String?
+  width      Int?
+  height     Int?
+  position   Int     @default(0)
+
+  @@index([postId, position])
+  @@map("store_content_images")
+}
+
+/// A product tagged in a content post — the link that makes the post shoppable.
+///
+/// Both sides belong to the same store; the service checks that before writing,
+/// so one seller's post can never tag another seller's product.
+model StoreContentProductTag {
+  id        String           @id @default(uuid()) @db.Uuid
+  postId    String           @db.Uuid
+  post      StoreContentPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  productId String           @db.Uuid
+  product   Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position  Int              @default(0)
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([postId, productId])
+  @@index([productId])
+  @@map("store_content_product_tags")
+}
+
+/// ---------------------------------------------------------------------------
+/// Followers
+/// ---------------------------------------------------------------------------

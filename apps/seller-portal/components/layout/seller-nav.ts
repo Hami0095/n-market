@@ -1,11 +1,13 @@
 import type { LucideIcon } from "lucide-react";
-import { Boxes, Receipt, Settings, Users } from "lucide-react";
+import { Boxes, Images, Receipt, Settings, Users } from "lucide-react";
 
 /**
  * The seller portal's navigation tabs.
  *
- * Exactly four sections: Products, Orders, Customers, Settings.
- * Brand and storefront customisation is accessible within Settings.
+ * Five sections: Products, Content, Orders, Customers, Settings.
+ * Content is its own section — a post is pictures and words that link to
+ * products, and for a seller who came from Instagram it is where most of
+ * their work already lives.
  * Do not add a "Dashboard", "Analytics", "Home", or "Insights" entry.
  */
 export const SELLER_SECTIONS: Array<{
@@ -19,6 +21,12 @@ export const SELLER_SECTIONS: Array<{
     label: "Products",
     icon: Boxes,
     description: "Your catalogue, drafts and Instagram imports",
+  },
+  {
+    href: "/content",
+    label: "Content",
+    icon: Images,
+    description: "Your Instagram posts, and what each one sells",
   },
   {
     href: "/orders",

@@ -29,7 +29,8 @@ export class PublicCatalogController {
       store,
       minPrice: minPrice !== undefined ? Number(minPrice) : undefined,
       maxPrice: maxPrice !== undefined ? Number(maxPrice) : undefined,
-      sort: sort as "NEWEST" | "POPULAR" | "PRICE_ASC" | "PRICE_DESC" | undefined,
+      sort: sort as
+        "NEWEST" | "POPULAR" | "PRICE_ASC" | "PRICE_DESC" | undefined,
       page: page !== undefined ? Number(page) : undefined,
       pageSize: pageSize !== undefined ? Number(pageSize) : undefined,
       inStock: inStock === "true",
@@ -50,6 +51,9 @@ export class PublicCatalogController {
 
   @Get(":slug/related")
   related(@Param("slug") slug: string, @Query("limit") limit?: string) {
-    return this.catalog.listRelated(slug, limit !== undefined ? Number(limit) : 4);
+    return this.catalog.listRelated(
+      slug,
+      limit !== undefined ? Number(limit) : 4,
+    );
   }
 }

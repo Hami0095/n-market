@@ -134,6 +134,17 @@ The implemented schema is in [`apps/api/prisma/schema.prisma`](./apps/api/prisma
 
 Important database constraints include unique storefront slugs, store-scoped SKUs, globally unique normalized contacts, one primary contact per user/type, one default address per user, unique cart variant lines, unique wishlist products, unique review per product/user, one shipment per seller order, foreign keys on declared relations, and indexes for lookup/expiry paths. The identity partial indexes are included in the additive `20261220035000_auth_identity` migration; not every scalar ID in the initial schema is yet a declared foreign-key relation.
 
+## Orientation
+
+New here? Read [`docs/memory-map.md`](docs/memory-map.md) first: it maps the
+repository, says what to read before touching a given area, and lists the
+invariants — money, stock, secrets and delegated authority — that are not
+inferable from the code alone.
+
+Working with an AI coding agent? Point it at [`AGENTS.md`](AGENTS.md), and use
+the specialist definitions in [`.claude/agents/`](.claude/agents/) rather than
+re-deriving the rules each time.
+
 ## Quick start
 
 1. Install prerequisites: Node.js 22+, pnpm 9+, Docker.

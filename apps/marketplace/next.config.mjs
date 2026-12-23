@@ -18,6 +18,15 @@ const nextConfig = {
       // Instagram CDN, for imported post media.
       { protocol: "https", hostname: "scontent.cdninstagram.com" },
       { protocol: "https", hostname: "*.cdninstagram.com" },
+      // Seller-uploaded logos and covers, served by the API itself. In
+      // development that is localhost; in production API_PUBLIC_URL points at
+      // real storage and this entry does nothing.
+      {
+        protocol: "http",
+        hostname: "localhost",
+        port: "3001",
+        pathname: "/uploads/**",
+      },
     ],
   },
 };

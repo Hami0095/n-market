@@ -292,9 +292,12 @@ function StoreNav({
       )}
       aria-label="Store"
     >
-      {links.map((link) => (
+      {/* Keyed by position, not href: a preview has nowhere to navigate to and
+          passes "#" for every link, so hrefs are not unique. The list is
+          static and never reorders, so the index is a stable identity. */}
+      {links.map((link, index) => (
         <a
-          key={link.href}
+          key={`${index}-${link.href}`}
           href={link.href}
           className="transition-opacity duration-150 hover:opacity-70 motion-reduce:transition-none"
           style={{ color: "var(--store-muted)" }}

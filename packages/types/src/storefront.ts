@@ -194,7 +194,8 @@ export type DelegatedPermission =
   | "PRODUCT_CREATE"
   | "PRODUCT_EDIT"
   | "PRODUCT_IMAGE_MANAGE"
-  | "CATALOGUE_MANAGE";
+  | "CATALOGUE_MANAGE"
+  | "STORE_CONTENT_MANAGE";
 
 export type DelegatedAccessStatus =
   "REQUESTED" | "GRANTED" | "DECLINED" | "REVOKED" | "EXPIRED";
@@ -235,6 +236,8 @@ export const DELEGATED_PERMISSION_LABELS: Record<DelegatedPermission, string> =
     PRODUCT_EDIT: "Edit product details, prices and stock",
     PRODUCT_IMAGE_MANAGE: "Upload and arrange product images",
     CATALOGUE_MANAGE: "Organise categories and collections",
+    STORE_CONTENT_MANAGE:
+      "Import Instagram posts and curate the content on your profile",
   };
 
 /** An audit entry for something done under a grant. */

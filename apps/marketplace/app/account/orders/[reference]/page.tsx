@@ -56,7 +56,7 @@ export default async function OrderDetailPage({ params }: PageProps) {
           <p className="mt-2 text-sm text-neutral-500">
             Placed {formatDateTime(order.placedAt)} ·{" "}
             <Link
-              href={`/store/${order.store.username}`}
+              href={`/creator/${order.store.username}`}
               className="font-medium text-ink underline decoration-neutral-300 underline-offset-2 hover:decoration-ink"
             >
               {order.store.name}

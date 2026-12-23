@@ -94,7 +94,9 @@ export default function BrandPage() {
         <div className="mt-8">
           <BrandStudio
             state={storefront.data}
-            storefrontUrl={`${config.marketplaceUrl}/store/${store.data.username}`}
+            storefrontUrl={config.storefrontUrl(store.data.username)}
+            logoUrl={store.data.logoUrl}
+            coverImageUrl={store.data.coverImageUrl}
             data={
               {
                 products: (products.data ?? []).map(toPreviewProduct),

@@ -92,7 +92,7 @@ export function Hero({
                 <span key={store.id}>
                   {index > 0 ? ", " : ""}
                   <Link
-                    href={`/store/${store.username}`}
+                    href={`/creator/${store.username}`}
                     className="font-medium text-ink underline decoration-neutral-300 underline-offset-2 transition-colors hover:decoration-ink"
                   >
                     {store.name}

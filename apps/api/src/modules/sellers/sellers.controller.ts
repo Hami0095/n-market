@@ -70,4 +70,20 @@ export class SellersController {
   ) {
     return this.sellers.uploadLogo(user.userId, file);
   }
+
+  // A separate route rather than a `:kind` parameter: the kind decides where
+  // the bytes are filed, and a path segment the caller fills in is one typo
+  // away from a namespace nobody meant.
+  @Post("store/cover")
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(Role.SELLER)
+  @UseInterceptors(
+    FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  uploadCover(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.sellers.uploadCover(user.userId, file);
+  }
 }

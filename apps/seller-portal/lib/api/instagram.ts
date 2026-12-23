@@ -1,4 +1,8 @@
-import type { InstagramConnection, InstagramPost } from "@marketplace/types";
+import type {
+  InstagramConnection,
+  InstagramPost,
+  InstagramSyncResult,
+} from "@marketplace/types";
 import { api, withMockFallback } from "./client";
 import { mockInstagramPosts } from "../mock/instagram";
 
@@ -56,6 +60,19 @@ export function listImportablePosts(): Promise<InstagramPost[]> {
     // They are only ever reached with NEXT_PUBLIC_ENABLE_MOCKS=true.
     () => mockInstagramPosts,
   );
+}
+
+/**
+ * Pulls the seller's recent posts into their content library.
+ *
+ * No fallback: a sync that reported posts it had not actually fetched would be
+ * worse than an error. Everything it brings in arrives hidden from customers —
+ * syncing never publishes anything to a storefront.
+ */
+export function sync(): Promise<InstagramSyncResult> {
+  return api.request<InstagramSyncResult>("/instagram/sync", {
+    method: "POST",
+  });
 }
 
 /** Imports the selected posts as DRAFT products requiring seller confirmation. */

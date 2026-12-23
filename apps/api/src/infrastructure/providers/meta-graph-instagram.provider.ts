@@ -1,0 +1,340 @@
+import { Injectable, Logger } from "@nestjs/common";
+import {
+  InstagramAuthError,
+  InstagramProviderError,
+  type InstagramProfile,
+  type InstagramProvider,
+  type InstagramRemoteMedia,
+  type InstagramTokenGrant,
+} from "./instagram-provider.interface";
+
+const GRAPH_VERSION = "v23.0";
+const AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize";
+const TOKEN_URL = "https://api.instagram.com/oauth/access_token";
+const GRAPH_URL = `https://graph.instagram.com/${GRAPH_VERSION}`;
+/** Read the seller's own profile and media; nothing about their audience. */
+const SCOPES = ["instagram_business_basic"];
+const REQUEST_TIMEOUT_MS = 15_000;
+/** Matches the storage provider's own ceiling, so a download that succeeds
+ * here is never rejected on the way to disk. */
+const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
+
+const ALLOWED_MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+/**
+ * Instagram API with Instagram Login, over the Graph API.
+ *
+ * Only the seller's own profile and media are read. The app secret and every
+ * access token stay inside this process: no token is logged, returned in an
+ * error message, or placed in a URL that gets recorded.
+ *
+ * Media bytes are fetched here rather than linked, because Instagram's CDN
+ * URLs are signed and carry an expiry — a stored link stops resolving within
+ * days.
+ */
+@Injectable()
+export class MetaGraphInstagramProvider implements InstagramProvider {
+  private readonly logger = new Logger(MetaGraphInstagramProvider.name);
+
+  get configured() {
+    return Boolean(this.appId && this.appSecret && this.redirectUri);
+  }
+
+  buildAuthorizationUrl(state: string) {
+    const url = new URL(AUTHORIZE_URL);
+    url.searchParams.set("client_id", this.appId);
+    url.searchParams.set("redirect_uri", this.redirectUri);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", SCOPES.join(","));
+    url.searchParams.set("state", state);
+    return url.toString();
+  }
+
+  async exchangeCode(code: string): Promise<InstagramTokenGrant> {
+    // The code and secret go in the body, never the query string, so neither
+    // reaches an access log or a proxy's history.
+    const body = new URLSearchParams({
+      client_id: this.appId,
+      client_secret: this.appSecret,
+      grant_type: "authorization_code",
+      redirect_uri: this.redirectUri,
+      code,
+    });
+
+    const shortLived = await this.post<{
+      access_token: string;
+      user_id: string | number;
+      permissions?: string;
+    }>(TOKEN_URL, body);
+
+    // A short-lived token lasts an hour. Trade it for the 60-day one straight
+    // away, so a seller who connects and walks away stays connected.
+    const longLived = await this.get<{
+      access_token: string;
+      expires_in?: number;
+    }>("https://graph.instagram.com/access_token", {
+      grant_type: "ig_exchange_token",
+      client_secret: this.appSecret,
+      access_token: shortLived.access_token,
+    });
+
+    return {
+      accessToken: longLived.access_token,
+      instagramUserId: String(shortLived.user_id),
+      expiresAt: expiryFrom(longLived.expires_in),
+      scopes: parseScopes(shortLived.permissions),
+    };
+  }
+
+  async refreshToken(accessToken: string): Promise<InstagramTokenGrant> {
+    const refreshed = await this.get<{
+      access_token: string;
+      expires_in?: number;
+    }>("https://graph.instagram.com/refresh_access_token", {
+      grant_type: "ig_refresh_token",
+      access_token: accessToken,
+    });
+    const profile = await this.fetchProfile(refreshed.access_token);
+    return {
+      accessToken: refreshed.access_token,
+      instagramUserId: profile.instagramUserId,
+      expiresAt: expiryFrom(refreshed.expires_in),
+      scopes: SCOPES,
+    };
+  }
+
+  async fetchProfile(accessToken: string): Promise<InstagramProfile> {
+    const profile = await this.get<{
+      id: string;
+      username: string;
+      media_count?: number;
+    }>(`${GRAPH_URL}/me`, {
+      fields: "id,username,media_count",
+      access_token: accessToken,
+    });
+    return {
+      instagramUserId: profile.id,
+      username: profile.username,
+      mediaCount: profile.media_count ?? null,
+    };
+  }
+
+  async fetchMedia(accessToken: string, limit: number) {
+    const page = await this.get<{
+      data?: Array<{
+        id: string;
+        media_type?: string;
+        media_url?: string;
+        thumbnail_url?: string;
+        caption?: string;
+        permalink?: string;
+        timestamp?: string;
+        children?: {
+          data?: Array<{
+            media_type?: string;
+            media_url?: string;
+            thumbnail_url?: string;
+          }>;
+        };
+      }>;
+    }>(`${GRAPH_URL}/me/media`, {
+      // `thumbnail_url` is deliberately not requested. It only ever describes
+      // a video, and a video's still frame is not something to put on a
+      // storefront as the seller's own photograph.
+      fields:
+        "id,media_type,media_url,caption,permalink,timestamp," +
+        "children{id,media_type,media_url}",
+      limit: String(Math.min(Math.max(limit, 1), 100)),
+      access_token: accessToken,
+    });
+
+    const media: InstagramRemoteMedia[] = [];
+    const skipped: Array<{ externalId: string; reason: string }> = [];
+
+    for (const item of page.data ?? []) {
+      // A post without a permalink or timestamp is not something we can show
+      // honestly, so it is left out rather than guessed at.
+      if (!item.permalink || !item.timestamp) {
+        skipped.push({
+          externalId: item.id,
+          reason: "Instagram did not return a link or a date for that post.",
+        });
+        continue;
+      }
+
+      // Video and reels are not brought in. Taking the thumbnail would put a
+      // still frame on a storefront and call it the seller's photography.
+      if (isVideo(item.media_type)) {
+        skipped.push({
+          externalId: item.id,
+          reason: "Videos and reels aren't brought in — photo posts only.",
+        });
+        continue;
+      }
+
+      const urls =
+        item.media_type === "CAROUSEL_ALBUM"
+          ? (item.children?.data ?? [])
+              // A carousel can mix photos and video. Only the photos come in,
+              // and a carousel of nothing but video is skipped below.
+              .filter((child) => !isVideo(child.media_type))
+              .map((child) => child.media_url)
+              .filter((url): url is string => Boolean(url))
+          : [item.media_url].filter((url): url is string => Boolean(url));
+
+      if (urls.length === 0) {
+        skipped.push({
+          externalId: item.id,
+          reason: "That post has no photo this platform can bring in.",
+        });
+        continue;
+      }
+
+      media.push({
+        id: item.id,
+        kind: item.media_type === "CAROUSEL_ALBUM" ? "CAROUSEL" : "IMAGE",
+        caption: item.caption?.trim() || null,
+        permalink: item.permalink,
+        postedAt: new Date(item.timestamp),
+        mediaUrls: urls,
+      });
+    }
+    return { media, skipped };
+  }
+
+  async downloadMedia(url: string) {
+    // Only Instagram's own CDN. This stops a tampered media URL from turning
+    // the sync into a request against an arbitrary host.
+    const parsed = new URL(url);
+    if (
+      parsed.protocol !== "https:" ||
+      !/(^|\.)cdninstagram\.com$|(^|\.)fbcdn\.net$/.test(parsed.hostname)
+    ) {
+      throw new InstagramProviderError("Unexpected media host.");
+    }
+
+    const response = await fetch(parsed, {
+      redirect: "error",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new InstagramProviderError(
+        `Instagram returned ${response.status} for a media file.`,
+      );
+    }
+
+    const contentType = (response.headers.get("content-type") ?? "")
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
+    if (!ALLOWED_MEDIA_TYPES.has(contentType)) {
+      throw new InstagramProviderError(
+        "That post's media is not a JPEG, PNG or WebP image.",
+      );
+    }
+
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_MEDIA_BYTES) {
+      throw new InstagramProviderError("That post's media is too large.");
+    }
+    return { bytes: new Uint8Array(buffer), contentType };
+  }
+
+  /* ---------------------------------------------------------------- */
+
+  private get appId() {
+    return process.env.META_APP_ID?.trim() ?? "";
+  }
+
+  private get appSecret() {
+    return process.env.META_APP_SECRET?.trim() ?? "";
+  }
+
+  private get redirectUri() {
+    return process.env.META_REDIRECT_URI?.trim() ?? "";
+  }
+
+  private async get<T>(url: string, params: Record<string, string>) {
+    const target = new URL(url);
+    for (const [key, value] of Object.entries(params)) {
+      target.searchParams.set(key, value);
+    }
+    const response = await fetch(target, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    // `target` carries a token, so only the path is ever named in an error.
+    return this.read<T>(response, target.pathname);
+  }
+
+  private async post<T>(url: string, body: URLSearchParams) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    return this.read<T>(response, new URL(url).pathname);
+  }
+
+  private async read<T>(response: Response, path: string): Promise<T> {
+    const text = await response.text();
+    if (!response.ok) {
+      const message = errorMessageFrom(text);
+      this.logger.warn(
+        `Instagram ${path} responded ${response.status}: ${message}`,
+      );
+      if (response.status === 400 || response.status === 401) {
+        throw new InstagramAuthError(
+          "Instagram rejected the connection. The seller needs to reconnect.",
+        );
+      }
+      throw new InstagramProviderError(
+        `Instagram is not responding as expected (${response.status}).`,
+      );
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new InstagramProviderError(
+        "Instagram returned a response this server could not read.",
+      );
+    }
+  }
+}
+
+/** Covers both names Meta has used for moving pictures. */
+function isVideo(mediaType: string | undefined) {
+  return mediaType === "VIDEO" || mediaType === "REELS";
+}
+
+function expiryFrom(expiresInSeconds: number | undefined) {
+  if (!expiresInSeconds || expiresInSeconds <= 0) return null;
+  return new Date(Date.now() + expiresInSeconds * 1000);
+}
+
+function parseScopes(permissions: string | undefined) {
+  if (!permissions) return SCOPES;
+  const granted = permissions
+    .split(",")
+    .map((scope) => scope.trim())
+    .filter(Boolean);
+  return granted.length > 0 ? granted : SCOPES;
+}
+
+/**
+ * Pulls Meta's own message out of an error body.
+ *
+ * Meta echoes request parameters in some error payloads, so only the message
+ * field is read — never the whole body, which can contain the token.
+ */
+function errorMessageFrom(body: string) {
+  try {
+    const parsed = JSON.parse(body) as {
+      error?: { message?: string };
+      error_message?: string;
+    };
+    return parsed.error?.message ?? parsed.error_message ?? "no message";
+  } catch {
+    return "unreadable error body";
+  }
+}

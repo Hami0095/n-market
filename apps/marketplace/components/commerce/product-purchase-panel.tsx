@@ -80,7 +80,7 @@ export function ProductPurchasePanel({ product }: { product: ProductDetail }) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <a
-            href={`/store/${product.store.username}`}
+            href={`/creator/${product.store.username}`}
             className="text-overline font-medium uppercase tracking-[0.14em] text-neutral-400 transition-colors hover:text-ink"
           >
             {product.store.name}

@@ -9,7 +9,11 @@ export class CheckoutController {
   quote(
     @Body()
     body: {
-      lines: Array<{ productId: string; variantId: string | null; quantity: number }>;
+      lines: Array<{
+        productId: string;
+        variantId: string | null;
+        quantity: number;
+      }>;
       city: string;
       paymentMethod: string;
     },

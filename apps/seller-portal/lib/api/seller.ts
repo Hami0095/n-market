@@ -3,6 +3,7 @@ import type {
   PublicStore,
   SellerStore,
   StoreAppearance,
+  StoreAudience,
   StoreThemePreset,
 } from "@marketplace/types";
 import { api, withMockFallback } from "./client";
@@ -56,8 +57,7 @@ function toStoreView(store: SellerStore): SellerStoreView {
     username: store.slug,
     bio: store.bio,
     logoUrl: store.logoUrl,
-    // Not persisted yet.
-    coverImageUrl: null,
+    coverImageUrl: store.coverImageUrl,
     instagramUsername: store.instagramUsername,
     appearance: {
       theme: THEME_FROM_API[store.theme],
@@ -188,8 +188,8 @@ export async function setPublished(
  * Uploads a store image.
  *
  * Sent as multipart form data so the file never passes through JSON, and the
- * server — not the browser — decides where it is stored. Only `logo` has an
- * endpoint; `cover` will fail until one exists.
+ * server — not the browser — decides where it is stored. Both `logo` and
+ * `cover` are real endpoints; the two kinds are filed separately on the server.
  */
 export async function uploadStoreImage(
   kind: "logo" | "cover",
@@ -202,4 +202,21 @@ export async function uploadStoreImage(
     body,
   });
   return toStoreView(result.store);
+}
+
+/**
+ * How many people follow this store.
+ *
+ * A count and nothing else — there is no follower list and no growth series,
+ * because the portal is a working tool and a seller cannot act on either.
+ *
+ * Falls back to zero rather than to an invented figure, so an unavailable
+ * endpoint reads as "no followers yet", never as a number nobody produced.
+ */
+export function getAudience(): Promise<StoreAudience> {
+  return withMockFallback(
+    "GET /seller/audience",
+    () => api.request<StoreAudience>("/seller/audience"),
+    () => ({ followerCount: 0 }),
+  );
 }

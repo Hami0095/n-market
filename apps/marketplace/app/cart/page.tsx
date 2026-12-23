@@ -65,7 +65,7 @@ export default function CartPage() {
           <p className="mt-2 text-sm text-neutral-500">
             {pluralize(itemCount, "item")} from{" "}
             <Link
-              href={`/store/${storeUsername}`}
+              href={`/creator/${storeUsername}`}
               className="font-medium text-ink underline decoration-neutral-300 underline-offset-2 hover:decoration-ink"
             >
               {storeName}

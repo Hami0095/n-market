@@ -197,7 +197,7 @@ export default function SettingsPage() {
               <Field
                 label="Store handle"
                 error={identityForm.formState.errors.username?.message}
-                hint={`Your storefront lives at ${config.marketplaceUrl.replace(/^https?:\/\//, "")}/store/your-handle`}
+                hint={`Your storefront lives at ${config.marketplaceUrl.replace(/^https?:\/\//, "")}/creator/your-handle`}
               >
                 {(props) => (
                   <Input

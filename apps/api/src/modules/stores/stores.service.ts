@@ -11,7 +11,10 @@ export class StoresService {
 
   async listStores(params: { q?: string; page?: number; pageSize?: number }) {
     const page = Math.max(1, params.page ?? 1);
-    const pageSize = Math.min(MAX_PAGE_SIZE, params.pageSize ?? DEFAULT_PAGE_SIZE);
+    const pageSize = Math.min(
+      MAX_PAGE_SIZE,
+      params.pageSize ?? DEFAULT_PAGE_SIZE,
+    );
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.StoreWhereInput = { active: true };
@@ -54,7 +57,10 @@ export class StoresService {
       include: {
         products: {
           where: { active: true },
-          select: { categoryId: true, category: { select: { id: true, name: true, slug: true } } },
+          select: {
+            categoryId: true,
+            category: { select: { id: true, name: true, slug: true } },
+          },
         },
         _count: { select: { products: { where: { active: true } } } },
       },
@@ -62,7 +68,10 @@ export class StoresService {
 
     if (!store || !store.active) return null;
 
-    const categoryMap = new Map<string, { id: string; name: string; slug: string; count: number }>();
+    const categoryMap = new Map<
+      string,
+      { id: string; name: string; slug: string; count: number }
+    >();
     for (const product of store.products) {
       if (!product.category) continue;
       const entry = categoryMap.get(product.category.id);
@@ -79,7 +88,7 @@ export class StoresService {
       username: store.slug,
       bio: store.bio,
       logoUrl: store.logoUrl,
-      coverImageUrl: null,
+      coverImageUrl: store.coverImageUrl,
       instagramUsername: store.instagramUsername,
       appearance: {
         theme: this.mapTheme(store.theme),
@@ -97,6 +106,12 @@ export class StoresService {
         estimatedDaysMax: null,
         cities: [],
       },
+      // The shop's business contact, published on purpose: a buyer deciding
+      // whether to order from a small seller wants a way to ask first, and the
+      // storefront renders both as tel: and mailto: links. The seller types
+      // these into their own store settings, so they are the shop's contact
+      // rather than the person's. `sellerId` stays out — it links the shop to
+      // the user account behind it and no buyer needs it.
       contactEmail: store.contactEmail,
       contactPhone: store.contactPhone,
       city: null,
@@ -150,9 +165,7 @@ export class StoresService {
       },
     });
 
-    return products
-      .map((p) => this.toProductCard(p))
-      .filter(Boolean);
+    return products.map((p) => this.toProductCard(p)).filter(Boolean);
   }
 
   /* ------------------------------------------------------------------ */
@@ -164,6 +177,7 @@ export class StoresService {
     bio: string | null;
     logoUrl: string | null;
     createdAt: Date;
+    coverImageUrl: string | null;
     _count: { products: number };
   }) {
     const ageMs = Date.now() - store.createdAt.getTime();
@@ -174,7 +188,7 @@ export class StoresService {
       username: store.slug,
       bio: store.bio,
       logoUrl: store.logoUrl,
-      coverImageUrl: null,
+      coverImageUrl: store.coverImageUrl,
       productCount: store._count.products,
       city: null,
       ...(ageMs < thirtyDays ? { isNew: true } : {}),

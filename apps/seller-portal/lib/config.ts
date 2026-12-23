@@ -14,6 +14,6 @@ export const config = {
   useMockFallback: process.env.NEXT_PUBLIC_ENABLE_MOCKS === "true",
   /** Public URL of a seller's storefront on the marketplace app. */
   storefrontUrl(username: string): string {
-    return `${this.marketplaceUrl}/store/${encodeURIComponent(username)}`;
+    return `${this.marketplaceUrl}/creator/${encodeURIComponent(username)}`;
   },
 } as const;

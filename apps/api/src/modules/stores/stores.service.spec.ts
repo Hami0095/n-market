@@ -2,10 +2,11 @@ import type { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import { StoresService } from "./stores.service";
 
 describe("StoresService", () => {
-  it("returns public storefront fields without seller contact details", async () => {
+  it("returns the shop's contact details but never the seller id", async () => {
     const prisma = {
       store: {
         findUnique: jest.fn().mockResolvedValue({
+          id: "store-1",
           name: "Market Store",
           slug: "market-store",
           bio: "A public description",
@@ -15,9 +16,23 @@ describe("StoresService", () => {
           theme: "MINIMAL",
           instagramUsername: "market",
           active: true,
-          contactEmail: "private@example.test",
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          contactEmail: "orders@example.test",
           contactPhone: "+923001234567",
+          // On the row because the service reads the whole store. This one must
+          // not come back out: it links the shop to the user behind it.
           sellerId: "private-seller-id",
+          products: [
+            {
+              categoryId: "cat-1",
+              category: { id: "cat-1", name: "Shawls", slug: "shawls" },
+            },
+            {
+              categoryId: "cat-1",
+              category: { id: "cat-1", name: "Shawls", slug: "shawls" },
+            },
+          ],
+          _count: { products: 2 },
         }),
       },
     } as unknown as PrismaService;
@@ -31,12 +46,43 @@ describe("StoresService", () => {
     expect(result).toEqual(
       expect.objectContaining({
         name: "Market Store",
-        slug: "market-store",
-        products: [],
+        username: "market-store",
+        productCount: 2,
       }),
     );
-    expect(result).not.toHaveProperty("contactEmail");
-    expect(result).not.toHaveProperty("contactPhone");
+
+    // Categories are counted from the seller's own active products, not from a
+    // fixed list, so a shop with two shawls reports one category holding two.
+    expect(result?.categories).toEqual([
+      expect.objectContaining({ slug: "shawls", productCount: 2 }),
+    ]);
+
+    // The shop's contact is published on purpose — the storefront offers it
+    // as tel: and mailto: links so a buyer can ask before ordering.
+    expect(result?.contactEmail).toBe("orders@example.test");
+    expect(result?.contactPhone).toBe("+923001234567");
+
+    // The account behind the shop is not part of the public payload.
     expect(result).not.toHaveProperty("sellerId");
+  });
+
+  it("treats a deactivated store as absent", async () => {
+    const prisma = {
+      store: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: "store-2",
+          slug: "closed-store",
+          active: false,
+          products: [],
+          _count: { products: 0 },
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const result = await new StoresService(prisma).getPublicStore(
+      "closed-store",
+    );
+
+    expect(result).toBeNull();
   });
 });
