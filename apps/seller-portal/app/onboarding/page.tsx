@@ -288,8 +288,7 @@ export default function OnboardingPage() {
 
                   <Field
                     label="Instagram username"
-                    optional
-                    hint="Just your handle. Connecting the account itself is optional and comes later — you can sell without it."
+                    hint="Just your handle. Connecting the account itself comes later — you can sell without it."
                   >
                     {(props) => (
                       <Input
@@ -301,7 +300,7 @@ export default function OnboardingPage() {
                             instagramUsername: event.target.value,
                           }))
                         }
-                        placeholder="sanathreadworks"
+                        placeholder="@yourusername"
                         leading={<InstagramGlyph className="h-4 w-4" />}
                       />
                     )}
@@ -325,7 +324,7 @@ export default function OnboardingPage() {
                   </Field>
 
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Contact email" optional>
+                    <Field label="Contact email" hint="Shown to customers on your storefront.">
                       {(props) => (
                         <Input
                           {...props}
@@ -337,10 +336,11 @@ export default function OnboardingPage() {
                               contactEmail: event.target.value,
                             }))
                           }
+                          placeholder="you@example.com"
                         />
                       )}
                     </Field>
-                    <Field label="Contact phone" optional>
+                    <Field label="Contact phone" hint="Shown to customers on your storefront.">
                       {(props) => (
                         <Input
                           {...props}

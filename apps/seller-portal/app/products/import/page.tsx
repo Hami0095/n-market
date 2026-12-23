@@ -225,7 +225,7 @@ export default function ImportPage() {
                 </p>
                 <p className="mt-1">
                   Connecting proves the store belongs to a real business, which
-                  is what makes the marketplace worth trusting. We read your
+                  is what makes Trinklin worth trusting. We read your
                   account name and your posts so you can import them. We never
                   post for you, and we never see your password — the connection
                   goes through Meta, and the access token stays on our servers.

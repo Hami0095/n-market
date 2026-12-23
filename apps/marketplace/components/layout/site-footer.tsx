@@ -28,18 +28,32 @@ const COLUMNS = [
       { href: "/account/wishlist", label: "Wishlist" },
     ],
   },
+  {
+    heading: "Help",
+    links: [
+      { href: "/help", label: "Help centre" },
+      {
+        href: "mailto:support@trinklin.com?subject=Order%20support",
+        label: "Order support",
+      },
+      {
+        href: "mailto:info@trinklin.com?subject=General%20enquiry",
+        label: "General enquiries",
+      },
+    ],
+  },
 ] as const;
 
 export function SiteFooter() {
   return (
     <footer className="mt-24 border-t border-neutral-200 bg-surface">
       <div className="page-shell py-14">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_repeat(3,1fr)]">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,1fr)]">
           <div className="max-w-xs">
             <Logo />
             <p className="mt-4 text-sm leading-relaxed text-neutral-500 text-pretty">
-              Every seller deserves their own online store. Every customer
-              deserves a better way to discover independent brands.
+              Finds worth sharing. Every independent shop gets their own link —
+              every customer discovers brands they love.
             </p>
             <a
               href="https://instagram.com"
@@ -76,7 +90,10 @@ export function SiteFooter() {
         <Separator className="my-10" />
 
         <div className="flex flex-col gap-3 text-xs text-neutral-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} Marketplace. Built in Pakistan.</p>
+          <p>
+            &copy; {new Date().getFullYear()} Trinklin &middot; Finds worth
+            sharing.
+          </p>
           <p className="tabular-nums">Prices shown in PKR, inclusive of tax.</p>
         </div>
       </div>

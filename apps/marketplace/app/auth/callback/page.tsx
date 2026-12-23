@@ -49,7 +49,7 @@ function CallbackHandler() {
   return (
     <main className="page identity-page">
       <section className="identity-panel">
-        <p className="identity-eyebrow">N-MARKETPLACE ACCOUNT</p>
+        <p className="identity-eyebrow">TRINKLIN ACCOUNT</p>
         <h1>Signing you in…</h1>
         <p className="identity-message" role="status">
           Please wait while we complete your sign-in.

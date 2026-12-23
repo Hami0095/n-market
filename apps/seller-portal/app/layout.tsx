@@ -7,13 +7,21 @@ import { Providers } from "./providers";
 import { StoreFrame } from "./store-frame";
 
 export const metadata: Metadata = {
-  title: { default: "Seller portal", template: "%s · Seller portal" },
-  description: "Manage your products, orders, customers and storefront.",
+  title: { default: "Trinklin Seller", template: "%s · Trinklin Seller" },
+  description:
+    "Manage your Trinklin shop: products, orders, customers and storefront.",
   robots: { index: false, follow: false },
+  icons: {
+    icon: [
+      { url: "/trinklin/web/favicon.ico" },
+      { url: "/trinklin/web/app.svg", type: "image/svg+xml" },
+    ],
+    apple: { url: "/trinklin/web/icon-180.png" },
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F7F7F2",
+  themeColor: "#251337",
   width: "device-width",
   initialScale: 1,
 };

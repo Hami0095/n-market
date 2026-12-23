@@ -1,0 +1,5 @@
+@font-face{font-family:'DM Sans';font-display:swap;src:url('../fonts/dmsans_400regular.ttf')}@font-face{font-family:'DM Sans';font-weight:700;font-display:swap;src:url('../fonts/dmsans_700bold.ttf')}
+:root{--tk-ink:#251337;--tk-lime:#DCFF59;--tk-paper:#FCF9F2;--tk-lilac:#DCCBFF;--tk-coral:#FF795F;--tk-muted:#665F6D;--tk-line:#E6E0E7;--tk-success:#146545;--tk-warning:#804600;--tk-error:#AA2337;--tk-font:'DM Sans',Arial,sans-serif;--tk-radius:16px;--tk-space:8px}
+.trinklin-action{font:700 16px var(--tk-font);padding:14px 24px;min-height:48px;background:var(--tk-lime);color:var(--tk-ink);border:1px solid var(--tk-ink);border-radius:99px;cursor:pointer}
+.trinklin-action:hover{background:var(--tk-ink);color:var(--tk-lime)}
+.trinklin-action:focus-visible{outline:3px solid var(--tk-ink);outline-offset:4px;box-shadow:0 0 0 4px white}

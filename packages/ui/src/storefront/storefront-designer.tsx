@@ -234,7 +234,7 @@ export function StorefrontDesigner({
 
               <Field
                 label="Typography"
-                hint="The default matches the rest of the marketplace and is recommended. It is kept when the theme changes."
+                hint="The default matches the rest of Trinklin and is recommended. It is kept when the theme changes."
               >
                 {() => (
                   <Select
