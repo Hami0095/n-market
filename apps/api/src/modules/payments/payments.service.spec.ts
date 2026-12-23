@@ -70,10 +70,15 @@ function prismaDouble(overrides: Record<string, unknown> = {}) {
       order: { findUnique: jest.fn().mockResolvedValue(order()) },
       paymentTransaction: {
         create: jest.fn(),
-        findFirst: jest.fn().mockResolvedValue({
-          paymentId: "payment-1",
-          payment: { orderId: "order-1" },
-        }),
+        // Two different lookups share this model. startPayment asks whether
+        // this intent was already recorded, selecting only the id; the webhook
+        // handler asks which payment an intent belongs to. Answering "no prior
+        // attempt" by default keeps the startPayment cases unaffected.
+        findFirst: jest.fn(async (args: { where?: { paymentId?: string } }) =>
+          args?.where?.paymentId
+            ? null
+            : { paymentId: "payment-1", payment: { orderId: "order-1" } },
+        ),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
@@ -119,6 +124,19 @@ describe("startPayment", () => {
         status: "PENDING",
       },
     });
+  });
+
+  it("does not record the same attempt twice when checkout is replayed", async () => {
+    // Stripe answers a replay with the intent it already created, so the
+    // attempt is on file and a second row would only duplicate it.
+    const { double } = prismaDouble();
+    (
+      double.paymentTransaction.findFirst as unknown as jest.Mock
+    ).mockResolvedValue({ id: "transaction-1" });
+
+    await build(double).startPayment("user-1", "order-1");
+
+    expect(double.paymentTransaction.create).not.toHaveBeenCalled();
   });
 
   it("will not pay an order belonging to someone else", async () => {
@@ -241,6 +259,19 @@ describe("handleWebhook", () => {
     expect(tx.order.update).toHaveBeenCalledWith({
       where: { id: "order-1" },
       data: { status: OrderStatus.CONFIRMED },
+    });
+  });
+
+  it("records the payment status, not the provider's event type", async () => {
+    const { double, tx } = prismaDouble();
+    const stripe = provider({
+      verifyWebhook: jest.fn().mockReturnValue(verified),
+    });
+
+    await build(double, [stripe]).handleWebhook("stripe", body, {});
+
+    expect(tx.paymentTransaction.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ status: PaymentStatus.PAID }),
     });
   });
 

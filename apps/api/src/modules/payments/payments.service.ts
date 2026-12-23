@@ -82,13 +82,26 @@ export class PaymentsService {
       throw this.asHttp(error);
     }
 
-    await this.prisma.paymentTransaction.create({
-      data: {
+    // Stripe returns the same intent when a checkout is replayed, so the
+    // attempt is already recorded and a second row would only duplicate it.
+    // Two simultaneous replays could still race past this check; the cost is a
+    // duplicate audit row, never a duplicate charge.
+    const recorded = await this.prisma.paymentTransaction.findFirst({
+      where: {
         paymentId: payment.id,
         providerReference: intent.providerReference,
-        status: intent.status,
       },
+      select: { id: true },
     });
+
+    if (!recorded)
+      await this.prisma.paymentTransaction.create({
+        data: {
+          paymentId: payment.id,
+          providerReference: intent.providerReference,
+          status: intent.status,
+        },
+      });
 
     return {
       orderId: order.id,
@@ -203,7 +216,11 @@ export class PaymentsService {
         data: {
           paymentId: transaction.paymentId,
           providerReference: intentId,
-          status: eventType,
+          // The payment status this event implies, in the same vocabulary
+          // startPayment writes. The provider's own event type is already
+          // recorded against its event id in webhook_events, so storing it
+          // here too would put two vocabularies in one column.
+          status,
           rawPayload: payload as Prisma.InputJsonValue,
         },
       });
