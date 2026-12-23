@@ -208,6 +208,66 @@ export class PublicCatalogService {
 
   /* ------------------------------------------------------------------ */
 
+  async suggest(q: string) {
+    const term = q.trim();
+    if (term.length < 2) return { products: [], stores: [], categories: [] };
+
+    const [products, stores, categories] = await Promise.all([
+      this.prisma.product.findMany({
+        where: {
+          active: true,
+          store: { active: true },
+          name: { contains: term, mode: "insensitive" },
+        },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          images: { select: { url: true }, orderBy: { position: "asc" }, take: 1 },
+          store: { select: { slug: true } },
+        },
+        take: 5,
+      }),
+      this.prisma.store.findMany({
+        where: {
+          active: true,
+          OR: [
+            { name: { contains: term, mode: "insensitive" } },
+            { slug: { contains: term, mode: "insensitive" } },
+          ],
+        },
+        select: { id: true, name: true, slug: true, logoUrl: true },
+        take: 3,
+      }),
+      this.prisma.category.findMany({
+        where: { name: { contains: term, mode: "insensitive" } },
+        select: { id: true, name: true, slug: true },
+        take: 4,
+      }),
+    ]);
+
+    return {
+      products: products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        imageUrl: p.images[0]?.url ?? null,
+        storeSlug: p.store.slug,
+      })),
+      stores: stores.map((s) => ({
+        id: s.id,
+        name: s.name,
+        slug: s.slug,
+        logoUrl: s.logoUrl,
+      })),
+      categories: categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        slug: c.slug,
+      })),
+    };
+  }
+
   private cheapestVariant(
     variants: Array<{
       price: Prisma.Decimal;

@@ -77,10 +77,10 @@ export function ProductForm({
     setSubmitError(null);
     try {
       if (isEdit && product) {
-        await productsApi.updateProduct(product.id, values);
+        await productsApi.updateProduct(product.id, values, variants);
         toast.success("Product updated", { description: values.name });
       } else {
-        await productsApi.createProduct(values);
+        await productsApi.createProduct(values, variants);
         toast.success("Product created", { description: values.name });
       }
       router.push("/products");

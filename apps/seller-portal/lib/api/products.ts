@@ -4,15 +4,9 @@ import type {
   ProductStatus,
 } from "@marketplace/types";
 import type { ProductInput } from "@marketplace/validation/commerce";
+import type { CatalogueProductInput } from "@marketplace/validation/catalogue";
 import { api, queryString, withMockFallback } from "./client";
 import { mockSellerCategories, mockSellerProducts } from "../mock/products";
-
-/**
- * Seller catalogue management.
- *
- * None of these endpoints exist in apps/api yet. See
- * `docs/api/frontend-endpoints.md` for the expected contracts.
- */
 
 export type SellerProductQuery = {
   q?: string;
@@ -20,14 +14,53 @@ export type SellerProductQuery = {
   categoryId?: string;
 };
 
+export type DraftVariantForApi = {
+  id?: string;
+  name: string;
+  sku: string;
+  stockOnHand: number;
+};
+
+/** Maps the flat product form into the backend's variant-based catalogue schema. */
+function toCatalogueInput(
+  input: ProductInput,
+  variants: DraftVariantForApi[],
+): CatalogueProductInput {
+  const backendVariants =
+    variants.length > 0
+      ? variants.map((v) => ({
+          ...(v.id ? { id: v.id } : {}),
+          label: v.name,
+          sku: v.sku,
+          price: input.price,
+          stock: v.stockOnHand,
+        }))
+      : [
+          {
+            label: "Default",
+            sku: "DEFAULT",
+            price: input.price,
+            stock: input.stockOnHand,
+          },
+        ];
+
+  return {
+    name: input.name,
+    description: input.description || null,
+    categoryId: input.categoryId ?? null,
+    published: input.status === "PUBLISHED",
+    variants: backendVariants,
+  };
+}
+
 export function listMyProducts(
   query: SellerProductQuery = {},
 ): Promise<ProductDetail[]> {
   return withMockFallback(
-    "GET /seller/products",
+    "GET /seller/catalogue",
     () =>
       api.request<ProductDetail[]>(
-        `/seller/products${queryString({
+        `/seller/catalogue${queryString({
           q: query.q,
           status: query.status === "ALL" ? undefined : query.status,
           categoryId: query.categoryId,
@@ -56,9 +89,11 @@ export function listMyProducts(
 
 export function getMyProduct(id: string): Promise<ProductDetail> {
   return withMockFallback(
-    "GET /seller/products/:id",
+    "GET /seller/catalogue/:id",
     () =>
-      api.request<ProductDetail>(`/seller/products/${encodeURIComponent(id)}`),
+      api.request<ProductDetail>(
+        `/seller/catalogue/${encodeURIComponent(id)}`,
+      ),
     () => {
       const product = mockSellerProducts.find((entry) => entry.id === id);
       if (!product) throw new Error("That product could not be found.");
@@ -67,25 +102,34 @@ export function getMyProduct(id: string): Promise<ProductDetail> {
   );
 }
 
-export function createProduct(input: ProductInput): Promise<ProductDetail> {
-  return api.request<ProductDetail>("/seller/products", {
+export function createProduct(
+  input: ProductInput,
+  variants: DraftVariantForApi[] = [],
+): Promise<ProductDetail> {
+  return api.request<ProductDetail>("/seller/catalogue", {
     method: "POST",
-    body: JSON.stringify(input),
+    body: JSON.stringify(toCatalogueInput(input, variants)),
   });
 }
 
 export function updateProduct(
   id: string,
   input: Partial<ProductInput>,
+  variants: DraftVariantForApi[] = [],
 ): Promise<ProductDetail> {
   return api.request<ProductDetail>(
-    `/seller/products/${encodeURIComponent(id)}`,
-    { method: "PATCH", body: JSON.stringify(input) },
+    `/seller/catalogue/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(
+        toCatalogueInput(input as ProductInput, variants),
+      ),
+    },
   );
 }
 
 export function deleteProduct(id: string): Promise<void> {
-  return api.request<void>(`/seller/products/${encodeURIComponent(id)}`, {
+  return api.request<void>(`/seller/catalogue/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
 }
@@ -95,8 +139,11 @@ export function setProductStatus(
   status: ProductStatus,
 ): Promise<ProductDetail> {
   return api.request<ProductDetail>(
-    `/seller/products/${encodeURIComponent(id)}/status`,
-    { method: "PATCH", body: JSON.stringify({ status }) },
+    `/seller/catalogue/${encodeURIComponent(id)}/published`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ published: status === "PUBLISHED" }),
+    },
   );
 }
 
