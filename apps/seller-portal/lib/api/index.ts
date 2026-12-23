@@ -11,3 +11,4 @@ export * as customersApi from "./customers";
 export * as instagramApi from "./instagram";
 export * as contentApi from "./content";
 export * as storefrontApi from "./storefront";
+export * as payoutsApi from "./payouts";

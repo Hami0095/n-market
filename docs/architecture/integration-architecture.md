@@ -169,6 +169,55 @@ What the capabilities encode, verified against Stripe's documentation:
 - **Pakistan is wire only.** PKR has no local bank method, and the destination
   additionally requires an ID and a non-PO-box address.
 
+### Connected accounts (Accounts v2)
+
+`ConnectAccountProvider` is a third boundary, separate from both of the above.
+It covers account lifecycle only — create, onboard, and answer whether a seller
+may yet be paid. It is not a payout interface: under destination charges this
+server never initiates the transfer, Stripe moves funds to the connected
+account on payment success.
+
+`StripeConnectAccountProvider` creates accounts on the **Accounts v2** API with
+one fixed configuration, agreed with Stripe before any code was written:
+
+| Field                                        | Value            | Why it cannot be revisited                                            |
+| -------------------------------------------- | ---------------- | --------------------------------------------------------------------- |
+| `dashboard`                                  | `express`        | Permanent per account.                                                |
+| `defaults.responsibilities.fees_collector`   | `application`    | Cannot be changed after creation.                                     |
+| `defaults.responsibilities.losses_collector` | `application`    | Cannot be changed after creation.                                     |
+| `configuration`                              | `recipient` only | No `merchant` configuration, so a seller cannot charge buyers itself. |
+
+The platform is therefore the merchant of record for every sale, pays the
+Stripe fees, and absorbs disputes and refunds in the first instance. An Express
+seller can see neither, which is why dispute and refund recovery must be
+webhook-driven here rather than left to the seller.
+
+**Readiness has exactly one definition.** A seller is payable when
+
+```
+configuration.recipient.capabilities.stripe_balance.stripe_transfers.status === "active"
+```
+
+and at no other time. `charges_enabled` is not consulted: an account can be
+able to take its own charges and still refuse a transfer from this platform,
+and the two look identical from outside until a sale has already happened.
+A missing or unrecognised capability reads as _not_ payable — a missing field
+is a reason to wait for the webhook that confirms readiness, not to assume it.
+`Store.stripeTransfersActive` caches this one value and is refreshed from
+account webhooks; checkout reads the cache rather than calling Stripe per
+order.
+
+**An account id is never accepted from a client.** It is written only from
+Stripe's create response, and `stores.stripeAccountId` carries a unique index,
+because two stores sharing an account would route one seller's money to
+another. The frontend receives only an Account Session client secret.
+
+**Sellers outside Connect's reach cannot be registered at all.**
+`STRIPE_CONNECT_SELLER_COUNTRIES` declares who can be, and the provider refuses
+anything else before calling Stripe. Pakistan is deliberately absent: it is
+outside the cross-border set above, so no configuration of this provider
+reaches it, and PK sellers continue to be paid outside Stripe.
+
 ### The Stripe implementation
 
 `StripePaymentProvider` collects; `StripeConnectPayoutProvider` disburses. Both

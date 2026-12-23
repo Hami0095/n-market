@@ -326,6 +326,12 @@ importers:
       '@marketplace/validation':
         specifier: workspace:^
         version: link:../../packages/validation
+      '@stripe/connect-js':
+        specifier: ^3.5.1
+        version: 3.5.1
+      '@stripe/react-connect-js':
+        specifier: ^3.5.2
+        version: 3.5.2(@stripe/connect-js@3.5.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
         specifier: ^5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
@@ -2046,6 +2052,16 @@ packages:
 
   '@standard-schema/utils@0.3.0':
     resolution: {integrity: sha512-e7Mew686owMaPJVNNLs55PUvgz371nKgwsc4vxE49zsODpJEnxgxRo2y/OKrqueavXgZNMDVj3DdHFlaSAeU8g==}
+
+  '@stripe/connect-js@3.5.1':
+    resolution: {integrity: sha512-dO1jekavdc8nklD2vemd5Ysu8sAmnjHKNyGQE3nApDs1UsYLplsQSjHgCq8c/3lCVPBvgbR3Me9NOz/Nb78VHw==}
+
+  '@stripe/react-connect-js@3.5.2':
+    resolution: {integrity: sha512-NrAVT4J/zWjyfgfvIMHdUT2tSHoLvGJiUrhygFXTYYNoNK4b8Z9WETA/1xpr1WiDZCzazWl68+mKM638l/dHGQ==}
+    peerDependencies:
+      '@stripe/connect-js': '>=3.5.1'
+      react: '>=16.8.0'
+      react-dom: '>=16.8.0'
 
   '@stripe/react-stripe-js@8.0.1':
     resolution: {integrity: sha512-lBc6Cj7HypGJrSfPNZtxbjObEAtNgJ+ztjCR3LJfJ8ReTTZM3es8KlbAbcfG57IsJZ4CACc+7Ecx3M4dW85NOQ==}
@@ -7146,6 +7162,14 @@ snapshots:
   '@standard-schema/spec@1.1.0': {}
 
   '@standard-schema/utils@0.3.0': {}
+
+  '@stripe/connect-js@3.5.1': {}
+
+  '@stripe/react-connect-js@3.5.2(@stripe/connect-js@3.5.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@stripe/connect-js': 3.5.1
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@stripe/react-stripe-js@8.0.1(@stripe/stripe-js@10.5.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:

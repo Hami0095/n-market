@@ -30,26 +30,29 @@ starting an Instagram OAuth flow, and starting a payment.
 
 ## Implemented today
 
-| Method                | Path                                        | Notes                                 |
-| --------------------- | ------------------------------------------- | ------------------------------------- |
-| POST                  | `/auth/register`                            |                                       |
-| POST                  | `/auth/login`                               | Sets the `access_token` cookie.       |
-| POST                  | `/auth/refresh`                             |                                       |
-| POST                  | `/auth/logout`                              |                                       |
-| POST                  | `/auth/verify-email`                        |                                       |
-| POST                  | `/auth/verify-phone`                        |                                       |
-| POST                  | `/auth/resend-verification`                 |                                       |
-| POST                  | `/auth/forgot-password`                     |                                       |
-| POST                  | `/auth/reset-password`                      |                                       |
-| GET                   | `/auth/me`                                  | Used by the seller portal middleware. |
-| POST                  | `/seller/onboarding`                        |                                       |
-| GET                   | `/seller/me`                                |                                       |
-| PATCH                 | `/seller/store`                             | Store identity.                       |
-| POST                  | `/seller/store/logo`                        | Multipart.                            |
-| GET                   | `/stores/:slug`                             | Public storefront by handle.          |
-| GET                   | `/users/me`                                 |                                       |
-| GET POST PATCH DELETE | `/users/me/contacts`, `/users/me/addresses` |                                       |
-| GET                   | `/health`                                   |                                       |
+| Method                | Path                                        | Notes                                                                                                                                                           |
+| --------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST                  | `/auth/register`                            |                                                                                                                                                                 |
+| POST                  | `/auth/login`                               | Sets the `access_token` cookie.                                                                                                                                 |
+| POST                  | `/auth/refresh`                             |                                                                                                                                                                 |
+| POST                  | `/auth/logout`                              |                                                                                                                                                                 |
+| POST                  | `/auth/verify-email`                        |                                                                                                                                                                 |
+| POST                  | `/auth/verify-phone`                        |                                                                                                                                                                 |
+| POST                  | `/auth/resend-verification`                 |                                                                                                                                                                 |
+| POST                  | `/auth/forgot-password`                     |                                                                                                                                                                 |
+| POST                  | `/auth/reset-password`                      |                                                                                                                                                                 |
+| GET                   | `/auth/me`                                  | Used by the seller portal middleware.                                                                                                                           |
+| POST                  | `/seller/onboarding`                        |                                                                                                                                                                 |
+| GET                   | `/seller/me`                                |                                                                                                                                                                 |
+| PATCH                 | `/seller/store`                             | Store identity.                                                                                                                                                 |
+| POST                  | `/seller/store/logo`                        | Multipart.                                                                                                                                                      |
+| POST                  | `/seller/connect/account`                   | Creates the seller's Stripe connected account, or returns the existing one. No body: the store is taken from the session.                                       |
+| POST                  | `/seller/connect/session`                   | Mints a short-lived client secret for embedded payout onboarding. Returns only the secret, never the account id.                                                |
+| GET                   | `/seller/connect/status`                    | `{ connected, payable, requirementsDue }`. `payable` mirrors the Stripe transfers capability and is the only field that may promise a seller they will be paid. |
+| GET                   | `/stores/:slug`                             | Public storefront by handle.                                                                                                                                    |
+| GET                   | `/users/me`                                 |                                                                                                                                                                 |
+| GET POST PATCH DELETE | `/users/me/contacts`, `/users/me/addresses` |                                                                                                                                                                 |
+| GET                   | `/health`                                   |                                                                                                                                                                 |
 
 ### Onboarding, storefront configuration and assisted setup
 

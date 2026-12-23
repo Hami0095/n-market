@@ -199,6 +199,26 @@ model Store {
   assistanceRequests SellerAssistanceRequest[]
   followers          StoreFollow[]
   instagramProfile   StoreInstagramProfile?
+
+  /// The store's Stripe connected account, as an Accounts v2 account id.
+  ///
+  /// Written only by the server from Stripe's create response. A request body
+  /// never supplies this: whoever can name an account id could otherwise point
+  /// a store's earnings at an account they control.
+  stripeAccountId    String?                   @unique
+  /// Cached mirror of the connected account's readiness to receive transfers,
+  /// refreshed from Stripe account webhooks.
+  ///
+  /// Checkout reads this rather than asking Stripe on every order. It is the
+  /// cache of one specific capability —
+  /// `configuration.recipient.capabilities.stripe_balance.stripe_transfers` —
+  /// and not of `charges_enabled`, which says nothing about whether this
+  /// platform can pay the seller.
+  stripeTransfersActive Boolean                 @default(false)
+  /// What Stripe still wants from this seller before the account can be paid,
+  /// stored verbatim so onboarding can show it without re-deriving meaning.
+  stripeRequirementsDue Json?
+
   createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
 
