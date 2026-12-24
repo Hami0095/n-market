@@ -178,7 +178,7 @@ export function AuthForm({ mode }: { mode: AuthFormMode }) {
 
   return (
     <section className="identity-panel">
-      <p className="identity-eyebrow">N-MARKETPLACE ACCOUNT</p>
+      <p className="identity-eyebrow">TRINKLIN ACCOUNT</p>
       <h1>{heading(mode)}</h1>
       {message && (
         <p className="identity-message" role="status">

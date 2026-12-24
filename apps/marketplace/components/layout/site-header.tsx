@@ -20,6 +20,7 @@ import {
   HelpCircle,
   LayoutGrid,
   LogIn,
+  LogOut,
   Menu,
   Package,
   Store,
@@ -27,8 +28,14 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { authApi } from "../../lib/api";
+import { config } from "../../lib/config";
+import {
+  useCurrentUser,
+  useRefreshCurrentUser,
+} from "../../lib/use-current-user";
 import { CartButton } from "../commerce/cart-button";
 import { Logo } from "./logo";
 import { NavLink } from "./nav-link";
@@ -163,7 +170,40 @@ function MenuIcon({ open }: { open: boolean }) {
   );
 }
 
+/**
+ * The account menu, which reflects whether anyone is signed in.
+ *
+ * It used to be a fixed list offering "Log in" and "Create an account" to
+ * everybody, including a visitor who was already signed in -- and it offered
+ * no way to sign out at all, because nothing in this app called
+ * `authApi.logout`.
+ *
+ * While the session is still being read it shows neither state. Guessing
+ * "signed out" for the moment it takes the API to answer is how a signed-in
+ * visitor gets told to log in.
+ */
 function AccountMenu() {
+  const { user, isSignedIn, isPending } = useCurrentUser();
+  const refreshCurrentUser = useRefreshCurrentUser();
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      await authApi.logout();
+    } finally {
+      // Whether or not the call succeeded, stop claiming to know who this is:
+      // re-reading the session is what decides, not this handler.
+      await refreshCurrentUser();
+      setSigningOut(false);
+      router.push("/");
+      router.refresh();
+    }
+  }
+
+  const name = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -172,29 +212,42 @@ function AccountMenu() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel>Account</DropdownMenuLabel>
-        <DropdownMenuItem asChild>
-          <Link href="/login">
-            <LogIn className="h-4 w-4" aria-hidden="true" />
-            Log in
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/register">Create an account</Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/account">
-            <User className="h-4 w-4" aria-hidden="true" />
-            Profile
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/account/orders">
-            <Package className="h-4 w-4" aria-hidden="true" />
-            Orders
-          </Link>
-        </DropdownMenuItem>
+        <DropdownMenuLabel>
+          {isSignedIn ? name || "Your account" : "Account"}
+        </DropdownMenuLabel>
+
+        {!isPending && !isSignedIn && (
+          <>
+            <DropdownMenuItem asChild>
+              <Link href="/login">
+                <LogIn className="h-4 w-4" aria-hidden="true" />
+                Log in
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/register">Create an account</Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+
+        {isSignedIn && (
+          <>
+            <DropdownMenuItem asChild>
+              <Link href="/account">
+                <User className="h-4 w-4" aria-hidden="true" />
+                Profile
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/account/orders">
+                <Package className="h-4 w-4" aria-hidden="true" />
+                Orders
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
+
         <DropdownMenuItem asChild>
           <Link href="/account/wishlist">
             <Heart className="h-4 w-4" aria-hidden="true" />
@@ -202,10 +255,11 @@ function AccountMenu() {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+
         <DropdownMenuItem asChild>
-          <Link href="/sell">
+          <Link href={user?.sellerProfile ? config.sellerPortalUrl : "/sell"}>
             <Store className="h-4 w-4" aria-hidden="true" />
-            Become a seller
+            {user?.sellerProfile ? "Your store" : "Become a seller"}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
@@ -214,6 +268,22 @@ function AccountMenu() {
             Help centre
           </Link>
         </DropdownMenuItem>
+
+        {isSignedIn && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                void signOut();
+              }}
+              disabled={signingOut}
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              {signingOut ? "Logging out…" : "Log out"}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
