@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { apiClient } from "@marketplace/api-client";
-import { supabase } from "../../../lib/supabase";
+import { getSupabase } from "../../../lib/supabase";
 
 function CallbackHandler() {
   const router = useRouter();
@@ -14,9 +14,13 @@ function CallbackHandler() {
       // PKCE flow: code in query param
       const code = searchParams.get("code");
       if (code) {
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+        const { data, error } =
+          await getSupabase().auth.exchangeCodeForSession(code);
         if (error || !data.session) {
-          console.error("[auth/callback] exchangeCodeForSession failed", error?.message);
+          console.error(
+            "[auth/callback] exchangeCodeForSession failed",
+            error?.message,
+          );
           router.replace("/login?error=oauth");
           return;
         }
@@ -37,7 +41,10 @@ function CallbackHandler() {
         }
       }
 
-      console.error("[auth/callback] no code or token found", window.location.href);
+      console.error(
+        "[auth/callback] no code or token found",
+        window.location.href,
+      );
       router.replace("/login?error=oauth");
     }
     handle().catch((err) => {
