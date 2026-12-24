@@ -13,6 +13,7 @@ import { ArrowRight, Palette, Receipt, Store, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionHeader } from "../../components/marketing/section-header";
+import { config } from "../../lib/config";
 
 export const metadata: Metadata = {
   title: "Become a seller",
@@ -20,9 +21,13 @@ export const metadata: Metadata = {
     "Open your own Trinklin shop, import your Instagram catalogue, and reach customers across the platform.",
 };
 
-/** Seller URL lives in the separate seller-portal app. */
-const SELLER_APP_URL =
-  process.env.NEXT_PUBLIC_SELLER_APP_URL ?? "http://localhost:3002";
+/**
+ * Seller URL lives in the separate seller-portal app. Read through `config`
+ * so this page uses the same NEXT_PUBLIC_SELLER_PORTAL_URL as the rest of the
+ * app; it previously read NEXT_PUBLIC_SELLER_APP_URL, a name set nowhere,
+ * which meant every deployed build sent sellers to localhost:3002.
+ */
+const SELLER_APP_URL = config.sellerPortalUrl;
 
 const STEPS = [
   {
@@ -139,10 +144,10 @@ export default function SellPage() {
               </AccordionTrigger>
               <AccordionContent>
                 It is how we confirm that a store belongs to a real business
-                with a real audience, which keeps Trinklin trustworthy
-                for customers. We read your account name and your posts so you
-                can import them. We never post on your behalf, and we never ask
-                for your password — the connection goes through Meta.
+                with a real audience, which keeps Trinklin trustworthy for
+                customers. We read your account name and your posts so you can
+                import them. We never post on your behalf, and we never ask for
+                your password — the connection goes through Meta.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="prices">
@@ -161,10 +166,9 @@ export default function SellPage() {
                 Is this a Trinklin listing or my own site?
               </AccordionTrigger>
               <AccordionContent>
-                Both. Your products appear across Trinklin so new
-                customers can find you, and you also get a storefront at your
-                own handle that looks like your brand — your colours, type,
-                cover and layout.
+                Both. Your products appear across Trinklin so new customers can
+                find you, and you also get a storefront at your own handle that
+                looks like your brand — your colours, type, cover and layout.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="payments" className="border-b-0">

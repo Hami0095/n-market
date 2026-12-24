@@ -1,0 +1,17 @@
+# The API image is built from the repo root, so this list is what keeps the
+# build context from carrying the entire workspace's installed dependencies.
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+.git
+.github
+docs
+infrastructure
+# Never ship local configuration or secrets into a build layer.
+**/.env
+**/.env.*
+!**/.env.example
+**/uploads
+**/coverage
+*.log
