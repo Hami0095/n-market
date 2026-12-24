@@ -177,6 +177,7 @@ model Store {
   id                 String                    @id @default(uuid()) @db.Uuid
   sellerId           String                    @db.Uuid
   seller             SellerProfile             @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  billingProfile     SellerBillingProfile?
   name               String
   slug               String                    @unique
   bio                String?                   @db.Text
@@ -1152,7 +1153,8 @@ model LedgerTransaction {
   reverses   LedgerTransaction? @relation("LedgerReversal", fields: [reversesId], references: [id])
   reversedBy LedgerTransaction? @relation("LedgerReversal")
 
-  entries LedgerEntry[]
+  entries      LedgerEntry[]
+  invoiceLines SellerInvoiceLine[]
 
   @@index([kind, occurredAt])
   @@index([occurredAt])
@@ -1175,4 +1177,142 @@ model LedgerEntry {
   @@index([accountId, createdAt])
   @@index([transactionId])
   @@map("ledger_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Seller billing
+//
+// An invoice is a *statement* of what the ledger already says a seller owes.
+// Issuing one posts nothing: the receivable was recognised when the delivery
+// was confirmed, and recording it again would double-count it. See
+// docs/payments/INVOICING.md.
+// ---------------------------------------------------------------------------
+
+enum SellerBillingStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum SellerInvoiceStatus {
+  DRAFT
+  ISSUED
+  VOID
+}
+
+/// How one seller is billed.
+///
+/// Scoped to the store, not the seller profile, because the ledger accounts it
+/// states are per store. A seller running two stores keeps two sets of books,
+/// which is the honest reading of accounts that are already separate.
+model SellerBillingProfile {
+  id      String @id @default(uuid()) @db.Uuid
+  storeId String @unique @db.Uuid
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  /// Who the invoice is addressed to. Defaults to the store's own name.
+  legalName    String  @db.Text
+  /// National tax registration, where the seller has one. Never a card number
+  /// or a bank credential: this model holds none of either.
+  taxId        String? @db.VarChar(64)
+  billingEmail String? @db.Text
+  billingPhone String? @db.Text
+
+  currency String @default("PKR") @db.VarChar(3)
+
+  /// Which weekday the weekly cycle is cut on, 1 = Monday, ISO-8601.
+  settlementWeekday Int    @default(1)
+  /// How long after an invoice is issued before it counts as overdue.
+  gracePeriodDays   Int    @default(7)
+  /// How much a seller may owe before the platform acts, in minor units.
+  /// Zero means no limit has been set rather than a limit of nothing.
+  creditLimitMinor  BigInt @default(0) @db.BigInt
+
+  /// Whether what this seller owes may be set against what they are owed.
+  ///
+  /// Off by default and never inferred. Netting a receivable against a payable
+  /// is a contractual right of set-off, and the gross balances are kept
+  /// independently whether or not it is on.
+  netSettlementEnabled Boolean @default(false)
+
+  status SellerBillingStatus @default(ACTIVE)
+
+  invoices  SellerInvoice[]
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@map("seller_billing_profiles")
+}
+
+/// What a seller owes for one period.
+model SellerInvoice {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// Denormalised so an invoice can be found by store without a join.
+  storeId   String               @db.Uuid
+
+  /// Human-facing reference, derived from the store and the period so that
+  /// drafting the same period twice produces the same number.
+  number   String @unique @db.VarChar(40)
+  currency String @db.VarChar(3)
+
+  /// The period this states, cut on the ledger's `occurredAt`. Half-open:
+  /// `periodStart` inclusive, `periodEnd` exclusive.
+  periodStart DateTime @db.Timestamptz(3)
+  periodEnd   DateTime @db.Timestamptz(3)
+
+  status     SellerInvoiceStatus @default(DRAFT)
+  issuedAt   DateTime?           @db.Timestamptz(3)
+  dueAt      DateTime?           @db.Timestamptz(3)
+  voidedAt   DateTime?           @db.Timestamptz(3)
+  voidReason String?             @db.Text
+
+  /// What this period's own lines come to. Can be negative: a period holding
+  /// more reversals than charges reduces what the seller owes.
+  subtotalMinor       BigInt @db.BigInt
+  /// What was still outstanding from earlier invoices when this was drafted.
+  /// Dues are carried forward, not written off.
+  carriedForwardMinor BigInt @default(0) @db.BigInt
+  /// `subtotalMinor` plus what was carried forward.
+  totalMinor          BigInt @db.BigInt
+
+  lines     SellerInvoiceLine[]
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime            @updatedAt @db.Timestamptz(3)
+
+  /// One invoice per store per period, so a repeated draft updates rather than
+  /// duplicating.
+  @@unique([storeId, periodStart, periodEnd])
+  @@index([storeId, status])
+  @@map("seller_invoices")
+}
+
+/// One charge on an invoice, and the ledger transaction it states.
+model SellerInvoiceLine {
+  id        String        @id @default(uuid()) @db.Uuid
+  invoiceId String        @db.Uuid
+  invoice   SellerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  description String @db.Text
+  /// Minor units, and signed: a reversal appears as a negative line rather
+  /// than as a deletion of the charge it undoes.
+  amountMinor BigInt @db.BigInt
+
+  /// What the line is about, where it is about one order.
+  sellerOrderId String? @db.Uuid
+
+  /// The posting this line states.
+  ///
+  /// Unique: a ledger transaction appears on at most one invoice, ever. That
+  /// is what makes drafting repeatable and stops a period being billed twice.
+  ledgerTransactionId String?            @unique @db.Uuid
+  /// Restricted, not nulled: losing the link between a line and the posting it
+  /// states would leave an invoice nobody can check. A posting is immutable
+  /// anyway, so nothing should ever be deleting one.
+  ledgerTransaction   LedgerTransaction? @relation(fields: [ledgerTransactionId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([invoiceId])
+  @@map("seller_invoice_lines")
 }

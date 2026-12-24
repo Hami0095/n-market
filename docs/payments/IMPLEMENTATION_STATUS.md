@@ -46,17 +46,32 @@ Updated 2026-12-24.
   when repeated, and a real `COMMISSION_EARNED` posting of PKR 3 commission and
   PKR 200 delivery against a PKR 203 platform fee. Test data removed afterwards.
 
+**Phase 3 — seller billing profiles and invoices.** Same branch.
+
+- `docs/payments/INVOICING.md` — why an invoice states rather than charges, the
+  billing period, the three statuses, and what the database enforces.
+- Migrations `20261224200000_seller_billing` and
+  `20261224201000_fix_invoice_line_message` — `seller_billing_profiles`,
+  `seller_invoices`, `seller_invoice_lines`, with restatement of an issued
+  invoice, change to its lines, a total that is not its parts, a zero line, a
+  backwards period and two invoices for one week all refused in the database.
+- `apps/api/src/modules/billing/` — `billing-period.ts` (pure, UTC, half-open),
+  `SellerBillingService`, `SellerInvoicesService`, a read-only
+  `SellerBillingController` and `BillingModule`.
+- Every invoice line points at the ledger transaction it states, through a
+  unique column, so a posting appears on at most one invoice ever. That is what
+  makes re-drafting repeatable.
+- 70 further tests: 59 unit, 11 integration against PostgreSQL.
+
 ## Not started
 
-| Phase | Work                                                                                                                                  | Blocked on                                |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| 2a    | **The seller orders API**, so a delivery can actually be confirmed. The transition service exists and is tested; nothing can reach it | Nothing — this is next                    |
-| 3     | Seller billing profile, invoices and invoice lines                                                                                    | Phase 2a                                  |
-| 4     | Weekly settlement runs, dues carried forward, grace period, credit limit                                                              | Phase 3                                   |
-| 5     | Seller payouts, with a provider confirmation step                                                                                     | No provider is approved for this corridor |
-| 6     | Online collection, saved payment methods, billing consent                                                                             | Same                                      |
-| 7     | Reconciliation and billing notifications                                                                                              | Phases 4–6                                |
-| 8     | Seller-facing billing UI                                                                                                              | Phases 3–4                                |
+| Phase | Work                                                                                                                                | Blocked on                                |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| 4     | Weekly settlement runs, `SellerPayment` and its allocations, credit-limit enforcement, and the job that drafts and issues each week | Nothing — this is next                    |
+| 5     | Seller payouts, with a provider confirmation step                                                                                   | No provider is approved for this corridor |
+| 6     | Online collection, saved payment methods, billing consent                                                                           | Same                                      |
+| 7     | Reconciliation and billing notifications                                                                                            | Phases 4–6                                |
+| 8     | Seller-facing billing UI                                                                                                            | Phase 4                                   |
 
 ## Decisions still open
 
