@@ -1,10 +1,10 @@
 import type { LucideIcon } from "lucide-react";
-import { Boxes, Images, Receipt, Settings, Users } from "lucide-react";
+import { Boxes, Images, Receipt, Settings, Users, Wallet } from "lucide-react";
 
 /**
  * The seller portal's navigation tabs.
  *
- * Five sections: Products, Content, Orders, Customers, Settings.
+ * Six sections: Products, Content, Orders, Customers, Billing, Settings.
  * Content is its own section — a post is pictures and words that link to
  * products, and for a seller who came from Instagram it is where most of
  * their work already lives.
@@ -39,6 +39,12 @@ export const SELLER_SECTIONS: Array<{
     label: "Customers",
     icon: Users,
     description: "Who buys from you, and what they bought",
+  },
+  {
+    href: "/billing",
+    label: "Billing",
+    icon: Wallet,
+    description: "Your weekly statements and what you owe",
   },
   {
     href: "/settings",
