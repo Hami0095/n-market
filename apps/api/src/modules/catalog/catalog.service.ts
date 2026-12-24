@@ -25,6 +25,7 @@ export class CatalogService {
         images: { orderBy: { position: "asc" } },
         variants: { include: { inventory: true } },
         category: { select: { id: true, name: true } },
+        store: { select: { id: true, name: true, slug: true, logoUrl: true } },
       },
     });
     return products.map((product) => this.toView(product));
@@ -37,6 +38,7 @@ export class CatalogService {
         images: { orderBy: { position: "asc" } },
         variants: { include: { inventory: true } },
         category: { select: { id: true, name: true } },
+        store: { select: { id: true, name: true, slug: true, logoUrl: true } },
       },
     });
     if (!product) throw new NotFoundException("Product not found.");
@@ -232,7 +234,10 @@ export class CatalogService {
     description: string | null;
     active: boolean;
     createdAt: Date;
+    updatedAt: Date;
+    categoryId: string | null;
     category: { id: string; name: string } | null;
+    store: { id: string; name: string; slug: string; logoUrl: string | null };
     images: Array<{ id: string; url: string; position: number }>;
     variants: Array<{
       id: string;
@@ -242,35 +247,62 @@ export class CatalogService {
       inventory: { quantity: number; reserved: number } | null;
     }>;
   }) {
+    const stockOnHand = product.variants.reduce(
+      (sum, v) => sum + (v.inventory?.quantity ?? 0),
+      0,
+    );
+    const firstVariantPrice = product.variants[0]?.price;
+    const price = firstVariantPrice
+      ? { amount: firstVariantPrice.toFixed(0), currency: "PKR" as const }
+      : { amount: "0", currency: "PKR" as const };
+
     return {
       id: product.id,
       name: product.name,
       slug: product.slug,
-      description: product.description,
-      published: product.active,
-      createdAt: product.createdAt.toISOString(),
-      category: product.category,
+      description: product.description ?? "",
+      status: product.active ? ("PUBLISHED" as const) : ("DRAFT" as const),
+      source: "MANUAL" as const,
+      price,
+      compareAtPrice: null,
+      categoryId: product.categoryId,
+      categoryName: product.category?.name ?? null,
+      store: {
+        id: product.store.id,
+        name: product.store.name,
+        username: product.store.slug,
+        logoUrl: product.store.logoUrl,
+      },
       images: product.images.map((image) => ({
         id: image.id,
         url: image.url,
         position: image.position,
+        alt: "",
       })),
-      variants: product.variants.map((variant) => ({
-        id: variant.id,
-        sku: variant.sku,
-        label:
-          typeof variant.attributes === "object" &&
-          variant.attributes !== null &&
-          "label" in variant.attributes
-            ? String((variant.attributes as { label: unknown }).label)
-            : variant.sku,
-        price: {
-          amount: variant.price.toFixed(0),
-          currency: "PKR" as const,
-        },
-        stock: variant.inventory?.quantity ?? 0,
-        reserved: variant.inventory?.reserved ?? 0,
-      })),
+      variants: product.variants.map((variant) => {
+        const variantStock = variant.inventory?.quantity ?? 0;
+        return {
+          id: variant.id,
+          sku: variant.sku,
+          name:
+            typeof variant.attributes === "object" &&
+            variant.attributes !== null &&
+            "label" in variant.attributes
+              ? String((variant.attributes as { label: unknown }).label)
+              : variant.sku,
+          price: {
+            amount: variant.price.toFixed(0),
+            currency: "PKR" as const,
+          },
+          stockOnHand: variantStock,
+          available: variantStock > 0,
+          options: {},
+        };
+      }),
+      stockOnHand,
+      available: product.active && stockOnHand > 0,
+      createdAt: product.createdAt.toISOString(),
+      updatedAt: product.updatedAt.toISOString(),
     };
   }
 }

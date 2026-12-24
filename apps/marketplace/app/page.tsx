@@ -39,7 +39,7 @@ export default async function HomePage() {
           <SectionHeader
             overline="Moving fast"
             title="Trending this week"
-            description="What customers are buying across the marketplace right now."
+            description="What customers are buying across Trinklin right now."
             href="/products?sort=POPULAR"
           />
           <div className="mt-8">
@@ -159,7 +159,7 @@ export default async function HomePage() {
           <SectionHeader
             overline="Just listed"
             title="Recently added"
-            description="The newest pieces across every store on the marketplace."
+            description="The newest pieces across every store on Trinklin."
             href="/products?sort=NEWEST"
           />
           <div className="mt-8">

@@ -55,7 +55,7 @@ export function CartPanel({ onClose }: { onClose: () => void }) {
           variant="inline"
           icon={<ShoppingBag className="h-6 w-6" aria-hidden="true" />}
           title="Your cart is empty"
-          description="Browse the marketplace or visit a store you follow to find something you like."
+          description="Browse Trinklin or visit a store you follow to find something you like."
           action={
             <Button asChild onClick={onClose}>
               <Link href="/products">Explore products</Link>

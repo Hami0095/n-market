@@ -11,19 +11,50 @@
    transitions. Tailwind v4 does not include these by default. */
 @import "tw-animate-css";
 
+/* DM Sans — Trinklin brand typeface. Font files live in each app's
+   /public/trinklin/fonts/ directory and are served at the same path. */
+@font-face {
+  font-family: "DM Sans";
+  src: url("/trinklin/fonts/dmsans_400regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/trinklin/fonts/dmsans_400regular_italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/trinklin/fonts/dmsans_700bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/trinklin/fonts/dmsans_700bold_italic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 /* Tailwind v4 only scans the importing app by default; pull in the shared
    component library so its utility classes survive the production build. */
 @source "../src";
 
 @theme {
   /* ---- Color ---- */
-  --color-canvas: #f7f7f2;
-  --color-ink: #111111;
+  --color-canvas: #fcf9f2;
+  --color-ink: #251337;
   --color-surface: #ffffff;
-  --color-charcoal: #202020;
-  --color-lime: #c8f169;
-  --color-lime-dark: #b2e044;
-  --color-violet: #8b6cff;
+  --color-charcoal: #251337;
+  --color-lime: #dcff59;
+  --color-lime-dark: #c8eb40;
+  --color-violet: #dccbff;
 
   --color-neutral-50: #fafaf8;
   --color-neutral-100: #f2f2ec;
@@ -47,19 +78,11 @@
 
   /* ---- Typography ----
    *
-   * The marketplace default is the familiar social-app sans: the native UI
-   * sans of each platform, which is what Instagram itself renders in. It is
-   * clean, neutral, highly legible at small sizes, and costs nothing to load.
-   *
-   * No proprietary font is copied or depended on here. Geist sits behind the
-   * system faces as a consistent fallback for platforms without one.
-   *
-   * This is the default EVERYWHERE — marketplace, seller portal, admin and
-   * every storefront theme. A seller may opt into one of the approved font
-   * presets, but switching storefront theme never changes typography.
+   * DM Sans is the Trinklin brand typeface loaded from /trinklin/fonts/.
+   * System sans stacks follow as reliable fallbacks.
    */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto,
+    "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto,
     "Helvetica Neue", var(--font-geist-sans), Helvetica, Arial, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", monospace;
 

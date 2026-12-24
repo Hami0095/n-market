@@ -7,7 +7,7 @@ import { productsApi, settled, storesApi } from "../../lib/api";
 export const metadata: Metadata = {
   title: "Explore products",
   description:
-    "Browse every product on the marketplace, from independent Pakistani sellers.",
+    "Browse every product on Trinklin, from independent Pakistani sellers.",
 };
 
 /** Catalogue is live data, so this page is rendered per request. */
@@ -30,7 +30,7 @@ export default async function ProductsPage() {
           Explore
         </p>
         <h1 className="mt-2 text-headline font-medium tracking-tight">
-          Everything on the marketplace
+          Everything on Trinklin
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-neutral-500 sm:text-base">
           Filter by category, price and store. Every item ships directly from

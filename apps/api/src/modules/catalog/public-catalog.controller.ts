@@ -37,6 +37,11 @@ export class PublicCatalogController {
     });
   }
 
+  @Get("suggest")
+  suggest(@Query("q") q?: string) {
+    return this.catalog.suggest(q ?? "");
+  }
+
   @Get("trending")
   trending(@Query("limit") limit?: string) {
     return this.catalog.listTrending(limit !== undefined ? Number(limit) : 8);

@@ -118,6 +118,18 @@ export function listRecentProducts(limit = 8): Promise<ProductCard[]> {
   );
 }
 
+export type SearchSuggestions = {
+  products: Array<{ id: string; name: string; slug: string; imageUrl: string | null; storeSlug: string }>;
+  stores: Array<{ id: string; name: string; slug: string; logoUrl: string | null }>;
+  categories: Array<{ id: string; name: string; slug: string }>;
+};
+
+export function fetchSuggestions(q: string): Promise<SearchSuggestions> {
+  return api.request<SearchSuggestions>(
+    `/products/suggest${queryString({ q })}`,
+  );
+}
+
 export function listRelatedProducts(
   slug: string,
   limit = 4,

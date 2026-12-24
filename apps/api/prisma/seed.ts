@@ -48,21 +48,51 @@ const storeCover = (seed: string) =>
   `${IMAGE_HOST}/${encodeURIComponent(`cover-${seed}`)}/1600/600`;
 
 const CATEGORIES = [
-  { name: "Clothing", slug: "clothing" },
-  { name: "Jewellery", slug: "jewellery" },
-  { name: "Home & Ceramics", slug: "home-ceramics" },
-  { name: "Tech & Desk", slug: "tech-desk" },
-  { name: "Leather Goods", slug: "leather-goods" },
-  { name: "Pantry", slug: "pantry" },
-  { name: "Stationery", slug: "stationery" },
-  { name: "Winterwear", slug: "winterwear" },
-  // From the catalogue seed written on main, kept so the products that came
-  // with it stay in the categories they were filed under.
+  // ── Women's ──────────────────────────────────────────────────────────────
   { name: "Women's Fashion", slug: "womens-fashion" },
-  { name: "Accessories", slug: "accessories" },
-  { name: "Home Decor", slug: "home-decor" },
-  { name: "Footwear", slug: "footwear" },
+  { name: "Unstitched & Lawn", slug: "unstitched-lawn" },
+  { name: "Pret & Ready-to-Wear", slug: "pret-ready-to-wear" },
+  { name: "Eastern Formals & Bridal", slug: "eastern-formals-bridal" },
+  { name: "Abayas & Modest Wear", slug: "abayas-modest-wear" },
+  { name: "Winterwear", slug: "winterwear" },
+  // ── Men's ─────────────────────────────────────────────────────────────────
+  { name: "Men's Fashion", slug: "mens-fashion" },
+  { name: "Men's Shalwar Kameez", slug: "mens-shalwar-kameez" },
+  // ── Kids ──────────────────────────────────────────────────────────────────
   { name: "Kids & Baby", slug: "kids-baby" },
+  // ── Shoes ────────────────────────────────────────────────────────────────
+  { name: "Footwear", slug: "footwear" },
+  { name: "Khussa & Traditional Shoes", slug: "khussa-traditional-shoes" },
+  // ── Accessories ──────────────────────────────────────────────────────────
+  { name: "Accessories", slug: "accessories" },
+  { name: "Bags & Handbags", slug: "bags-handbags" },
+  { name: "Jewellery", slug: "jewellery" },
+  { name: "Watches", slug: "watches" },
+  { name: "Sunglasses & Eyewear", slug: "sunglasses-eyewear" },
+  // ── Beauty & Wellness ────────────────────────────────────────────────────
+  { name: "Beauty & Skincare", slug: "beauty-skincare" },
+  { name: "Fragrances & Attar", slug: "fragrances-attar" },
+  { name: "Hair Care", slug: "hair-care" },
+  // ── Sports & Fitness ─────────────────────────────────────────────────────
+  { name: "Sports & Fitness", slug: "sports-fitness" },
+  // ── Designers ────────────────────────────────────────────────────────────
+  { name: "Designer Collections", slug: "designer-collections" },
+  { name: "Leather Goods", slug: "leather-goods" },
+  // ── Home & Lifestyle ─────────────────────────────────────────────────────
+  { name: "Home Decor", slug: "home-decor" },
+  { name: "Home & Ceramics", slug: "home-ceramics" },
+  { name: "Candles & Lifestyle", slug: "candles-lifestyle" },
+  { name: "Gifting & Gift Sets", slug: "gifting-gift-sets" },
+  // ── Food & Pantry ─────────────────────────────────────────────────────────
+  { name: "Pantry & Food", slug: "pantry" },
+  { name: "Handmade & Artisan Food", slug: "handmade-artisan-food" },
+  // ── Art & Stationery ─────────────────────────────────────────────────────
+  { name: "Art & Prints", slug: "art-prints" },
+  { name: "Stationery", slug: "stationery" },
+  // ── Tech ──────────────────────────────────────────────────────────────────
+  { name: "Tech & Desk", slug: "tech-desk" },
+  // ── Legacy slugs kept for seeded products already filed under them ────────
+  { name: "Clothing", slug: "clothing" },
 ] as const;
 
 type SeedProduct = {

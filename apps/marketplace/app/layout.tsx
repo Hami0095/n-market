@@ -10,15 +10,37 @@ import { Providers } from "./providers";
 
 export const metadata: Metadata = {
   title: {
-    default: "Marketplace — Discover independent Pakistani brands",
-    template: "%s · Marketplace",
+    default: "Trinklin | Discover independent shops",
+    template: "%s · Trinklin",
   },
   description:
-    "Shop directly from independent sellers and Instagram businesses across Pakistan. Every seller gets their own store.",
+    "Explore independent shops, check prices and review payment options. Share your own shop with a single link.",
+  icons: {
+    icon: [
+      { url: "/trinklin/web/favicon.ico" },
+      { url: "/trinklin/web/app.svg", type: "image/svg+xml" },
+      { url: "/trinklin/web/icon-32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: { url: "/trinklin/web/icon-180.png" },
+  },
+  manifest: "/trinklin/web/site.webmanifest",
+  openGraph: {
+    siteName: "Trinklin",
+    title: "Trinklin | Finds worth sharing.",
+    description: "Explore independent shops or share your own.",
+    type: "website",
+    images: [
+      {
+        url: "https://trinklin.com/trinklin/web/share.png",
+        alt: "Trinklin — Finds worth sharing.",
+      },
+    ],
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F7F7F2",
+  themeColor: "#251337",
   width: "device-width",
   initialScale: 1,
 };

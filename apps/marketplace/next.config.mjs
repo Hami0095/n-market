@@ -27,6 +27,8 @@ const nextConfig = {
         port: "3001",
         pathname: "/uploads/**",
       },
+      // Supabase Storage — product and store images.
+      { protocol: "https", hostname: "*.supabase.co" },
     ],
   },
 };

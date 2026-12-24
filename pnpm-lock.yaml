@@ -320,6 +320,9 @@ importers:
       '@marketplace/validation':
         specifier: workspace:^
         version: link:../../packages/validation
+      '@supabase/supabase-js':
+        specifier: ^2.121.0
+        version: 2.121.0
       '@tanstack/react-query':
         specifier: ^5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)

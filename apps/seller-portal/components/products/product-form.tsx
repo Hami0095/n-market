@@ -52,6 +52,9 @@ export function ProductForm({
       stockOnHand: variant.stockOnHand,
     })) ?? [],
   );
+  const [imageUrls, setImageUrls] = useState<string[]>(
+    product?.images.map((img) => img.url) ?? [],
+  );
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const form = useForm<ProductInput>({
@@ -77,10 +80,10 @@ export function ProductForm({
     setSubmitError(null);
     try {
       if (isEdit && product) {
-        await productsApi.updateProduct(product.id, values);
+        await productsApi.updateProduct(product.id, values, variants, imageUrls);
         toast.success("Product updated", { description: values.name });
       } else {
-        await productsApi.createProduct(values);
+        await productsApi.createProduct(values, variants, imageUrls);
         toast.success("Product created", { description: values.name });
       }
       router.push("/products");
@@ -167,11 +170,14 @@ export function ProductForm({
       <Card padding="lg">
         <h2 className="text-sm font-medium">Images</h2>
         <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-          The first image is used across the marketplace. Square or portrait
+          The first image is used across Trinklin. Square or portrait
           photographs work best.
         </p>
         <Separator className="my-5" />
-        <ProductImageUploader initialImages={product?.images ?? []} />
+        <ProductImageUploader
+          initialImages={product?.images ?? []}
+          onImagesChange={setImageUrls}
+        />
       </Card>
 
       {/* Pricing --------------------------------------------------- */}
@@ -266,7 +272,7 @@ export function ProductForm({
               label="Published"
               description={
                 field.value === "PUBLISHED"
-                  ? "Visible on your storefront and across the marketplace."
+                  ? "Visible on your storefront and across Trinklin."
                   : "Saved as a draft. Only you can see it."
               }
               checked={field.value === "PUBLISHED"}

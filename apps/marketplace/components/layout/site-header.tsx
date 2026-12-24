@@ -17,6 +17,7 @@ import {
 import { motion, useMotionValueEvent, useScroll } from "framer-motion";
 import {
   Heart,
+  HelpCircle,
   LayoutGrid,
   LogIn,
   Menu,
@@ -207,6 +208,12 @@ function AccountMenu() {
             Become a seller
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/help">
+            <HelpCircle className="h-4 w-4" aria-hidden="true" />
+            Help centre
+          </Link>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -219,6 +226,7 @@ const MOBILE_LINKS = [
   { href: "/account/orders", label: "My orders", icon: Package },
   { href: "/account/wishlist", label: "Wishlist", icon: Heart },
   { href: "/account", label: "Account", icon: User },
+  { href: "/help", label: "Help centre", icon: HelpCircle },
 ] as const;
 
 function MobileMenu() {

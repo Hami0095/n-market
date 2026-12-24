@@ -145,7 +145,7 @@ export function AssistedSetup() {
             Let us set up your store for you
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-neutral-600">
-            Short on time? Our team at N-Market can build your storefront with
+            Short on time? Our team at Trinklin can build your storefront with
             you — theme, colours, homepage and your first products. You stay the
             owner throughout: we ask your permission for each thing we need to
             change, that permission runs out on its own, and only you can put
