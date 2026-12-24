@@ -195,7 +195,10 @@ export class AuthService {
         updates.profileImageUrl = profileImageUrl;
       }
       if (Object.keys(updates).length) {
-        await this.prisma.user.update({ where: { id: user.id }, data: updates });
+        await this.prisma.user.update({
+          where: { id: user.id },
+          data: updates,
+        });
         user = { ...user, ...updates } as UserWithIdentity;
       }
       const emailContact = user.contacts.find(

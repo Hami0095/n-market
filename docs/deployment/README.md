@@ -87,18 +87,37 @@ than reporting a success that released nothing.
 Per GitHub Environment (`staging`, `production`). Require reviewers on
 `production`: the workflow applies migrations to a live database.
 
-| Name                     | Kind     | Notes                                     |
-| ------------------------ | -------- | ----------------------------------------- |
-| `MIGRATION_DATABASE_URL` | secret   | Supabase **direct** connection, port 5432 |
-| `API_DEPLOY_HOOK_URL`    | secret   | The API host's deploy trigger             |
-| `API_PUBLIC_URL`         | variable | Used by the post-deploy health check      |
+| Name                     | Kind     | Notes                                |
+| ------------------------ | -------- | ------------------------------------ |
+| `MIGRATION_DATABASE_URL` | secret   | Port **5432**, never 6543. See below |
+| `API_DEPLOY_HOOK_URL`    | secret   | The API host's deploy trigger        |
+| `API_PUBLIC_URL`         | variable | Used by the post-deploy health check |
 
-### Why migrations need the direct connection
+Each environment points at **its own Supabase project**. Staging must not share
+a database with production: `main` merging a bad migration would otherwise
+alter the data the team develops against, with no separate copy to catch it
+first.
 
-Supabase offers a pooled connection on port 6543 and a direct one on 5432.
-Prisma Migrate takes advisory locks and runs DDL, and neither survives a
-transaction-mode pooler. Point `MIGRATION_DATABASE_URL` at 5432. The running
-API may use either, but see the pooling note below.
+The `production` environment also carries a required reviewer and is restricted
+to the `main` branch; `staging` is restricted to `develop`. A deployment from
+any other branch is rejected before it runs.
+
+### Which port migrations need
+
+Supabase exposes two ports, and the distinction is the port, not the hostname:
+
+- **6543, transaction mode.** A new backend per statement. Prepared statements
+  and advisory locks do not survive it, so Prisma Migrate cannot run here.
+- **5432, session mode.** One backend for the life of the connection. Migrations
+  work. The pooler host on 5432 is fine, and is what Supabase now hands out by
+  default; a direct non-pooled connection on 5432 works equally well.
+
+So `MIGRATION_DATABASE_URL` needs port 5432. The widespread shorthand "use the
+direct connection" is really about avoiding transaction mode on 6543.
+
+A password with a reserved character must be percent-encoded in the URL --
+`@` becomes `%40` -- or the host is parsed as part of the password and the
+connection fails with a confusing DNS error.
 
 ## API environment
 
@@ -171,7 +190,9 @@ not roll back.** That asymmetry is the reason for the expand-only rule above.
 
 - [ ] Create the `develop` branch. It does not exist yet, so the staging half
       of the workflow has nothing to trigger it.
-- [ ] Protect `main` and `develop`: no direct pushes, CI required.
+- [ ] Protect `main` and `develop` as branches: no direct pushes, CI
+      required. The environment branch policies above restrict deployments, not
+      pushes, so this is still outstanding.
 - [ ] **Move API image uploads off local disk.** `LocalImageStorageProvider`
       writes to `process.cwd()/uploads` and `main.ts` serves that directory
       statically. Seller logos, covers and Instagram-imported media therefore
@@ -181,10 +202,13 @@ not roll back.** That asymmetry is the reason for the expand-only rule above.
       interface. This blocks launch, not staging.
 - [ ] Remove the `picsum.photos` entries from each `next.config.mjs`
       `remotePatterns` once placeholder imagery is gone.
-- [ ] Decide on connection pooling. Supabase's direct connection has a modest
-      connection limit, and each API instance holds a Prisma pool. Either keep
-      one instance or point the running API at the pooler on 6543 with
-      `?pgbouncer=true`, keeping migrations on 5432.
+- [ ] Create a Supabase project for production, separate from the one used for
+      development and staging, and set `MIGRATION_DATABASE_URL` on the
+      `production` environment to its port-5432 connection string.
+- [ ] Decide on connection pooling for the **running** API, which is a separate
+      question from migrations. Each instance holds a Prisma pool against a
+      modest connection limit, so either keep one instance or point the API at
+      the pooler on 6543 with `?pgbouncer=true`, keeping migrations on 5432.
 - [ ] Confirm `CORS_ORIGIN` lists the real deployed origins, including the
       staging preview domains.
 - [ ] Confirm `NEXT_PUBLIC_ENABLE_MOCKS` is not `true` anywhere.

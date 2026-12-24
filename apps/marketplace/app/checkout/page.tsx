@@ -121,23 +121,6 @@ export default function CheckoutPage() {
         },
       });
 
-      if (values.paymentMethod === "ONLINE") {
-        // Hand off to the provider. We do not mark this order paid — the
-        // server does, after verifying with the provider directly.
-        const session = await paymentsApi.startPayment({
-          orderReference: order.reference,
-          method: "ONLINE",
-        });
-        if (session.redirectUrl) {
-          window.location.assign(session.redirectUrl);
-          return;
-        }
-        setSubmitError(
-          "The payment provider didn't give us somewhere to send you. Your order was not placed.",
-        );
-        return;
-      }
-
       clear();
       toast.success("Order placed", { description: order.reference });
       router.push(`/account/orders/${order.reference}`);

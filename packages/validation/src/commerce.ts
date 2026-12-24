@@ -227,3 +227,57 @@ export const instagramImportConfirmationSchema = z
     }),
   })
   .strict();
+
+/* ------------------------------------------------------------------ */
+/* Seller order fulfilment                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The stages a seller may ask the server to move one of their orders to.
+ *
+ * `NEW` is absent: an order arrives new and nothing moves it back there. A
+ * return is absent too — it is settled by support, not by the seller who is
+ * the one being billed.
+ */
+export const sellerOrderStageSchema = z.enum(
+  [
+    "ACCEPTED",
+    "PROCESSING",
+    "DISPATCHED",
+    "DELIVERED",
+    "COMPLETED",
+    "CANCELLED",
+  ],
+  {
+    errorMap: () => ({ message: "That is not a stage an order can move to." }),
+  },
+);
+
+export const sellerOrderStatusChangeSchema = z
+  .object({
+    status: sellerOrderStageSchema,
+    /** Required on dispatch, so the buyer has something to track. */
+    trackingNumber: z.string().trim().min(1).max(64).optional(),
+    courier: z.string().trim().min(1).max(64).optional(),
+    reason: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.status === "DISPATCHED" && !value.trackingNumber)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["trackingNumber"],
+        message: "Add the tracking number before marking this dispatched.",
+      });
+    if (value.status === "CANCELLED" && !value.reason)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["reason"],
+        message: "Say why the order is being cancelled.",
+      });
+  });
+
+export type SellerOrderStageInput = z.infer<typeof sellerOrderStageSchema>;
+export type SellerOrderStatusChangeInput = z.infer<
+  typeof sellerOrderStatusChangeSchema
+>;

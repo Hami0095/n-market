@@ -10,6 +10,7 @@ Commerce entities are `Order`, `SellerOrder` and immutable `OrderItem` snapshots
 
 ```
 Store 1─* InstagramAccount        (encrypted token, lifecycle state, last sync)
+Store 1─1 StoreInstagramProfile   (what Meta returned + the seller's opt-in)
 Store 1─* StoreContentPost        (one post on the public profile)
 StoreContentPost 1─* StoreContentImage        (our mirrored copies)
 StoreContentPost *─* Product via StoreContentProductTag
@@ -19,6 +20,17 @@ StoreContentPost *─* Product via StoreContentProductTag
 token. The row is kept when a connection lapses — `state` and `stateMessage`
 let the portal say _why_ importing stopped working instead of silently
 reporting "not connected".
+
+`StoreInstagramProfile` is a separate table on purpose. It holds what Instagram
+returned about the seller's profile, and the two booleans recording whether the
+seller chose to show the imported bio or photo in public. Keeping it apart from
+`stores` is what makes "an import never overwrites the seller's own branding"
+structural rather than a rule to remember: the import writes here, and
+`stores.name`, `stores.bio` and `stores.logo_url` stay the seller's own.
+`unavailableFields` names what Meta withheld, so the portal can say which
+details are unavailable instead of rendering them as blank. `pictureUrl` is
+always our own mirrored copy — never a Meta CDN link, which expires. The row
+survives a disconnect, exactly as curated content does.
 
 `instagram_oauth_states` is short-lived and single-use: one row per OAuth
 attempt, consumed inside a transaction before the authorization code is

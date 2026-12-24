@@ -177,6 +177,7 @@ model Store {
   id                 String                    @id @default(uuid()) @db.Uuid
   sellerId           String                    @db.Uuid
   seller             SellerProfile             @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  billingProfile     SellerBillingProfile?
   name               String
   slug               String                    @unique
   bio                String?                   @db.Text
@@ -198,8 +199,10 @@ model Store {
   storefrontConfig   StorefrontConfig?
   assistanceRequests SellerAssistanceRequest[]
   followers          StoreFollow[]
-  createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
+  instagramProfile   StoreInstagramProfile?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   @@index([sellerId])
   @@map("stores")
@@ -234,6 +237,50 @@ model StoreFollow {
   @@index([userId])
   @@index([storeId])
   @@map("store_follows")
+}
+
+/// A snapshot of the seller's Instagram profile, as Meta returned it.
+///
+/// Kept apart from the store's own `name`, `bio` and `logoUrl` on purpose:
+/// those are the seller's writing and must never be overwritten by an import.
+/// This row is what Instagram said, and the two `use*` flags are the seller's
+/// explicit decision about whether any of it appears in public.
+///
+/// It outlives a disconnect, exactly as curated content does. Deleting it when
+/// a token lapses would strip a seller's public page for a reason they did not
+/// choose and may not even have noticed.
+model StoreInstagramProfile {
+  id                String   @id @default(uuid()) @db.Uuid
+  storeId           String   @unique @db.Uuid
+  store             Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  /// The Instagram professional account this was read from.
+  instagramUserId   String
+  username          String
+  /// Instagram's display name, which is not the same thing as the shop's name.
+  name              String?
+  /// `Business` or `Media_Creator`, as Meta words it.
+  accountType       String?
+  /// Null whenever Meta did not return one; see `unavailableFields`.
+  biography         String?  @db.Text
+  /// A copy in this platform's own storage, never Meta's CDN URL: those are
+  /// signed and expire, so a stored link becomes a broken picture.
+  pictureUrl        String?
+  pictureKey        String?
+  followersCount    Int?
+  followsCount      Int?
+  mediaCount        Int?
+  /// Field names Meta did not return on the last sync, so the portal can say
+  /// which ones are unavailable rather than showing them as empty.
+  unavailableFields String[] @default([])
+  /// The seller's own choices. Both default to off: an import never changes a
+  /// public page on its own.
+  useBiography      Boolean  @default(false)
+  usePicture        Boolean  @default(false)
+  syncedAt          DateTime @db.Timestamptz(3)
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("store_instagram_profiles")
 }
 
 model InstagramAccount {
@@ -461,43 +508,90 @@ model Order {
 }
 
 model SellerOrder {
-  id       String      @id @default(uuid()) @db.Uuid
-  orderId  String      @db.Uuid
-  order    Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  storeId  String      @db.Uuid
-  status   OrderStatus @default(PENDING)
-  shipment Shipment?
+  id          String      @id @default(uuid()) @db.Uuid
+  orderId     String      @db.Uuid
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  storeId     String      @db.Uuid
+  status      OrderStatus @default(PENDING)
+  /// When the seller closed the order out, after delivery.
+  ///
+  /// Has no financial effect: the platform earned its fee on delivery, and
+  /// closing is the seller acknowledging the order is done with. Stored
+  /// because "delivered" and "closed" are both FULFILLED, and the portal
+  /// shows them as different stages.
+  completedAt DateTime?   @db.Timestamptz(3)
+  shipment    Shipment?
+  payment     Payment?
+  items       OrderItem[]
 
   @@index([storeId, status])
   @@map("seller_orders")
 }
 
 model OrderItem {
-  id                    String         @id @default(uuid()) @db.Uuid
-  orderId               String         @db.Uuid
-  order                 Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  variantId             String         @db.Uuid
-  variant               ProductVariant @relation(fields: [variantId], references: [id])
-  productNameSnapshot   String
-  skuSnapshot           String
-  variantSnapshot       Json
-  purchasePriceSnapshot Decimal        @db.Decimal(12, 2)
-  quantity              Int
+  id            String       @id @default(uuid()) @db.Uuid
+  orderId       String       @db.Uuid
+  order         Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Which seller's part of the order this item belongs to.
+  ///
+  /// Commission is charged per item and earned per seller order, so the two
+  /// have to be joinable. Without this the link runs through the variant to
+  /// its product to its store, which is three joins to answer a question the
+  /// order already knows the answer to.
+  ///
+  /// Nullable only for orders placed before this link existed.
+  sellerOrderId String?      @db.Uuid
+  sellerOrder   SellerOrder? @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
 
+  variantId              String         @db.Uuid
+  variant                ProductVariant @relation(fields: [variantId], references: [id])
+  productNameSnapshot    String
+  skuSnapshot            String
+  variantSnapshot        Json
+  purchasePriceSnapshot  Decimal        @db.Decimal(12, 2)
+  quantity               Int
+  /// The platform's commission per item, in minor units, as it stood when
+  /// this order was placed.
+  ///
+  /// Snapshotted rather than read from configuration at billing time. The rate
+  /// is allowed to change; what a seller was charged for a sale they already
+  /// made is not.
+  commissionPerUnitMinor BigInt         @default(0) @db.BigInt
+
+  @@index([sellerOrderId])
   @@map("order_items")
 }
 
 model Payment {
-  id           String               @id @default(uuid()) @db.Uuid
-  orderId      String               @db.Uuid
-  order        Order                @relation(fields: [orderId], references: [id])
+  id            String       @id @default(uuid()) @db.Uuid
+  orderId       String       @db.Uuid
+  order         Order        @relation(fields: [orderId], references: [id])
+  /// Which seller's share of the order this payment collects.
+  ///
+  /// A destination charge carries exactly one destination, so a basket
+  /// spanning two sellers cannot be one charge. Payment is therefore per
+  /// seller order, not per order, and `Order.total` is the sum of them.
+  ///
+  /// Nullable only for rows written before this split existed; new orders
+  /// always set it.
+  sellerOrderId String?      @unique @db.Uuid
+  sellerOrder   SellerOrder? @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+
   status       PaymentStatus        @default(PENDING)
   amount       Decimal              @db.Decimal(12, 2)
+  /// What the platform keeps out of `amount`: its commission on this seller's
+  /// goods plus the delivery it allocated to them.
+  ///
+  /// Recorded when the order is placed rather than recomputed when the charge
+  /// is made. Recomputing would let a later change to the commission rate
+  /// silently restate what an existing order was supposed to earn.
+  platformFee  Decimal              @default(0) @db.Decimal(12, 2)
   provider     String
   transactions PaymentTransaction[]
   refunds      Refund[]
   createdAt    DateTime             @default(now()) @db.Timestamptz(3)
 
+  @@index([orderId])
   @@map("payments")
 }
 
@@ -512,6 +606,28 @@ model PaymentTransaction {
 
   @@index([providerReference])
   @@map("payment_transactions")
+}
+
+/// One provider webhook, recorded so it is only ever acted on once.
+///
+/// Providers retry: the same event arrives again after a timeout, a 500, or a
+/// deploy mid-request. Without a record, a retried `payment_intent.succeeded`
+/// would mark an order paid twice and, once settlements exist, pay a seller
+/// twice. The unique `eventId` is the guard, and it is unique per provider
+/// because two providers may mint the same id.
+model WebhookEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  provider    String
+  eventId     String
+  eventType   String
+  /// Null until the handler finishes; set when the event has been acted on.
+  processedAt DateTime? @db.Timestamptz(3)
+  payload     Json?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+  @@index([provider, eventType])
+  @@map("webhook_events")
 }
 
 model Refund {
@@ -534,16 +650,6 @@ model Commission {
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
 
   @@map("commissions")
-}
-
-model Settlement {
-  id        String   @id @default(uuid()) @db.Uuid
-  sellerId  String   @db.Uuid
-  amount    Decimal  @db.Decimal(12, 2)
-  status    String
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-
-  @@map("settlements")
 }
 
 model SellerLedger {
@@ -953,3 +1059,599 @@ model StoreContentProductTag {
 /// ---------------------------------------------------------------------------
 /// Followers
 /// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Double-entry ledger
+//
+// The financial source of truth. See docs/payments/LEDGER_DESIGN.md.
+//
+// Three rules hold here and are enforced by the database, not only by the
+// service that writes them:
+//
+//   1. Every posted transaction balances: sum(debits) === sum(credits).
+//   2. Posted rows are immutable. No UPDATE, no DELETE, ever. A mistake is
+//      corrected by posting a reversing transaction.
+//   3. A balance is derived by summing entries. There is no balance column
+//      anywhere, so there is nothing that can drift out of agreement with the
+//      entries that produced it.
+//
+// Amounts are integer minor units (PKR 1 = 100 paisa) stored as BigInt. The
+// order and payment tables keep Decimal(12,2); minor-units.ts is the only
+// crossing between the two representations.
+// ---------------------------------------------------------------------------
+
+enum LedgerAccountKind {
+  ASSET
+  LIABILITY
+  REVENUE
+  EXPENSE
+  EQUITY
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+/// An account in the chart of accounts.
+///
+/// Seller-scoped accounts carry `storeId`; platform-wide accounts leave it
+/// null. `storeId` is a bare id rather than a relation because `SellerOrder`
+/// models store ownership the same way, and Phase 1 does not change the order
+/// tables.
+model LedgerAccount {
+  id       String            @id @default(uuid()) @db.Uuid
+  /// Stable code from the chart of accounts, e.g. `SELLER_RECEIVABLE`.
+  code     String            @db.VarChar(48)
+  kind     LedgerAccountKind
+  /// Which side increases this account. Derived from `kind`, stored so a
+  /// reader of the raw table does not have to know accounting.
+  normal   LedgerDirection
+  currency String            @db.VarChar(3)
+  storeId  String?           @db.Uuid
+  name     String            @db.Text
+
+  entries   LedgerEntry[]
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  /// One account per code per store per currency. The platform-wide rows have
+  /// a null storeId; PostgreSQL treats nulls as distinct in a unique index, so
+  /// this is backed by two partial indexes created in the migration instead.
+  @@index([storeId, code])
+  @@map("ledger_accounts")
+}
+
+/// One balanced financial event. Immutable once written.
+model LedgerTransaction {
+  id             String   @id @default(uuid()) @db.Uuid
+  /// Caller-supplied key making a posting exactly-once. Posting the same key
+  /// twice returns the first transaction instead of writing a second.
+  idempotencyKey String   @unique @db.VarChar(200)
+  /// What happened, e.g. `COMMISSION_EARNED`. Free-form by design: the ledger
+  /// does not need to know the catalogue of business events to stay balanced.
+  kind           String   @db.VarChar(64)
+  currency       String   @db.VarChar(3)
+  /// When the event happened in the business, which is not when it was
+  /// written. Settlement periods are cut on this, not on `postedAt`.
+  occurredAt     DateTime @db.Timestamptz(3)
+  postedAt       DateTime @default(now()) @db.Timestamptz(3)
+  description    String   @db.Text
+  metadata       Json?
+
+  /// Set when this transaction exists to undo another one.
+  reversesId String?            @unique @db.Uuid
+  reverses   LedgerTransaction? @relation("LedgerReversal", fields: [reversesId], references: [id])
+  reversedBy LedgerTransaction? @relation("LedgerReversal")
+
+  entries        LedgerEntry[]
+  invoiceLines   SellerInvoiceLine[]
+  sellerPayment  SellerPayment?
+  payoutClearing SellerPayout?       @relation("PayoutClearing")
+  payoutPaid     SellerPayout?       @relation("PayoutPaid")
+
+  @@index([kind, occurredAt])
+  @@index([occurredAt])
+  @@map("ledger_transactions")
+}
+
+/// One side of one transaction. Immutable once written.
+model LedgerEntry {
+  id            String            @id @default(uuid()) @db.Uuid
+  transactionId String            @db.Uuid
+  transaction   LedgerTransaction @relation(fields: [transactionId], references: [id])
+  accountId     String            @db.Uuid
+  account       LedgerAccount     @relation(fields: [accountId], references: [id])
+  direction     LedgerDirection
+  /// Always positive. Direction carries the sign, so there is no way to write
+  /// a "negative credit" that reads as a debit in one query and not another.
+  amountMinor   BigInt            @db.BigInt
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+
+  @@index([accountId, createdAt])
+  @@index([transactionId])
+  @@map("ledger_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Seller billing
+//
+// An invoice is a *statement* of what the ledger already says a seller owes.
+// Issuing one posts nothing: the receivable was recognised when the delivery
+// was confirmed, and recording it again would double-count it. See
+// docs/payments/INVOICING.md.
+// ---------------------------------------------------------------------------
+
+enum SellerBillingStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum SellerInvoiceStatus {
+  DRAFT
+  ISSUED
+  VOID
+}
+
+/// How one seller is billed.
+///
+/// Scoped to the store, not the seller profile, because the ledger accounts it
+/// states are per store. A seller running two stores keeps two sets of books,
+/// which is the honest reading of accounts that are already separate.
+model SellerBillingProfile {
+  id      String @id @default(uuid()) @db.Uuid
+  storeId String @unique @db.Uuid
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  /// Who the invoice is addressed to. Defaults to the store's own name.
+  legalName    String  @db.Text
+  /// National tax registration, where the seller has one. Never a card number
+  /// or a bank credential: this model holds none of either.
+  taxId        String? @db.VarChar(64)
+  billingEmail String? @db.Text
+  billingPhone String? @db.Text
+
+  currency String @default("PKR") @db.VarChar(3)
+
+  /// Which weekday the weekly cycle is cut on, 1 = Monday, ISO-8601.
+  settlementWeekday Int    @default(1)
+  /// How long after an invoice is issued before it counts as overdue.
+  gracePeriodDays   Int    @default(7)
+  /// How much a seller may owe before the platform acts, in minor units.
+  /// Zero means no limit has been set rather than a limit of nothing.
+  creditLimitMinor  BigInt @default(0) @db.BigInt
+
+  /// Whether what this seller owes may be set against what they are owed.
+  ///
+  /// Off by default and never inferred. Netting a receivable against a payable
+  /// is a contractual right of set-off, and the gross balances are kept
+  /// independently whether or not it is on.
+  netSettlementEnabled Boolean @default(false)
+
+  status SellerBillingStatus @default(ACTIVE)
+
+  invoices  SellerInvoice[]
+  payments  SellerPayment[]
+  payouts   SellerPayout[]
+  methods   SavedPaymentMethod[]
+  consents  BillingConsent[]
+  createdAt DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime             @updatedAt @db.Timestamptz(3)
+
+  @@map("seller_billing_profiles")
+}
+
+/// What a seller owes for one period.
+model SellerInvoice {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// Denormalised so an invoice can be found by store without a join.
+  storeId   String               @db.Uuid
+
+  /// Human-facing reference, derived from the store and the period so that
+  /// drafting the same period twice produces the same number.
+  number   String @unique @db.VarChar(40)
+  currency String @db.VarChar(3)
+
+  /// The period this states, cut on the ledger's `occurredAt`. Half-open:
+  /// `periodStart` inclusive, `periodEnd` exclusive.
+  periodStart DateTime @db.Timestamptz(3)
+  periodEnd   DateTime @db.Timestamptz(3)
+
+  status     SellerInvoiceStatus @default(DRAFT)
+  issuedAt   DateTime?           @db.Timestamptz(3)
+  dueAt      DateTime?           @db.Timestamptz(3)
+  voidedAt   DateTime?           @db.Timestamptz(3)
+  voidReason String?             @db.Text
+
+  /// What this period's own lines come to. Can be negative: a period holding
+  /// more reversals than charges reduces what the seller owes.
+  subtotalMinor       BigInt @db.BigInt
+  /// What was still outstanding from earlier invoices when this was drafted.
+  /// Dues are carried forward, not written off.
+  carriedForwardMinor BigInt @default(0) @db.BigInt
+  /// `subtotalMinor` plus what was carried forward.
+  totalMinor          BigInt @db.BigInt
+
+  /// The weekly run that produced this invoice, where one did. Null for an
+  /// invoice drafted by hand.
+  settlementId String?     @db.Uuid
+  settlement   Settlement? @relation(fields: [settlementId], references: [id], onDelete: SetNull)
+
+  lines       SellerInvoiceLine[]
+  allocations SellerPaymentAllocation[]
+  createdAt   DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                  @updatedAt @db.Timestamptz(3)
+
+  /// One invoice per store per period, so a repeated draft updates rather than
+  /// duplicating.
+  @@unique([storeId, periodStart, periodEnd])
+  @@index([storeId, status])
+  @@index([settlementId])
+  @@map("seller_invoices")
+}
+
+/// One charge on an invoice, and the ledger transaction it states.
+model SellerInvoiceLine {
+  id        String        @id @default(uuid()) @db.Uuid
+  invoiceId String        @db.Uuid
+  invoice   SellerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  description String @db.Text
+  /// Minor units, and signed: a reversal appears as a negative line rather
+  /// than as a deletion of the charge it undoes.
+  amountMinor BigInt @db.BigInt
+
+  /// What the line is about, where it is about one order.
+  sellerOrderId String? @db.Uuid
+
+  /// The posting this line states.
+  ///
+  /// Unique: a ledger transaction appears on at most one invoice, ever. That
+  /// is what makes drafting repeatable and stops a period being billed twice.
+  ledgerTransactionId String?            @unique @db.Uuid
+  /// Restricted, not nulled: losing the link between a line and the posting it
+  /// states would leave an invoice nobody can check. A posting is immutable
+  /// anyway, so nothing should ever be deleting one.
+  ledgerTransaction   LedgerTransaction? @relation(fields: [ledgerTransactionId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([invoiceId])
+  @@map("seller_invoice_lines")
+}
+
+// ---------------------------------------------------------------------------
+// Settlement
+//
+// What a seller pays, and the weekly run that bills them. A payment reduces
+// the receivable only once it is *confirmed*: a payment someone has told us
+// about is not money, and marking a seller paid on the strength of a claim is
+// how a platform loses its fee quietly. See docs/payments/SETTLEMENT_FLOW.md.
+// ---------------------------------------------------------------------------
+
+/// How a seller settled. Every one of these is a manual, offline method: no
+/// provider is approved for collecting from sellers in this corridor, so there
+/// is deliberately no card, no mandate and no stored instrument here.
+enum SellerPaymentMethod {
+  CASH
+  BANK_TRANSFER
+  MOBILE_WALLET
+  /// The platform forgiving a debt. Posted as an expense, never as cash,
+  /// because a write-off dressed as a receipt overstates what the platform
+  /// holds.
+  WRITE_OFF
+}
+
+enum SellerPaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+enum SettlementRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+/// Money a seller has paid the platform against what they owe.
+model SellerPayment {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// Denormalised so a store's payments can be found without a join.
+  storeId   String               @db.Uuid
+
+  /// Human-facing reference, unique so the same deposit cannot be banked twice.
+  reference   String              @unique @db.VarChar(64)
+  method      SellerPaymentMethod
+  status      SellerPaymentStatus @default(PENDING)
+  currency    String              @db.VarChar(3)
+  /// Always positive. A refund to a seller is not a negative payment; it is a
+  /// reversal, and it goes through the ledger as one.
+  amountMinor BigInt              @db.BigInt
+
+  /// When the seller says the money moved. Not when the row was written.
+  receivedAt DateTime @db.Timestamptz(3)
+
+  /// Set only when somebody with authority has checked the money arrived.
+  confirmedAt DateTime? @db.Timestamptz(3)
+  /// The user who confirmed it. Not a relation: an audit trail must survive
+  /// the deletion of the account it names.
+  confirmedBy String?   @db.Uuid
+
+  rejectedAt      DateTime? @db.Timestamptz(3)
+  rejectionReason String?   @db.Text
+
+  /// The bank or wallet reference the seller gave, for reconciliation. Never a
+  /// card number, an account number or any other credential.
+  externalReference String? @db.VarChar(128)
+  note              String? @db.Text
+
+  /// The posting that moved the money in the books.
+  ///
+  /// Written at confirmation and unique: one payment is recorded in the ledger
+  /// at most once. A confirmed payment without one would be a seller credited
+  /// in the UI and still owing in the books.
+  ledgerTransactionId String?            @unique @db.Uuid
+  ledgerTransaction   LedgerTransaction? @relation(fields: [ledgerTransactionId], references: [id], onDelete: Restrict)
+
+  allocations SellerPaymentAllocation[]
+  createdAt   DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                  @updatedAt @db.Timestamptz(3)
+
+  @@index([storeId, status])
+  @@index([receivedAt])
+  @@map("seller_payments")
+}
+
+/// How much of one payment settles one invoice.
+///
+/// Allocation is explicit rather than implied by date order, so a seller
+/// paying a particular statement is recorded as having paid *that* statement.
+model SellerPaymentAllocation {
+  id        String        @id @default(uuid()) @db.Uuid
+  paymentId String        @db.Uuid
+  payment   SellerPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoiceId String        @db.Uuid
+  /// Restricted: an invoice that has been paid against cannot be deleted out
+  /// from under the payment that settled it.
+  invoice   SellerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  /// Positive, and allocated against the invoice's **own** charge
+  /// (`subtotalMinor`), never its total: the carried-forward part of a total
+  /// is a restatement of earlier invoices, and allocating against it would
+  /// settle the same debt twice.
+  amountMinor BigInt @db.BigInt
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  /// One allocation per payment per invoice, so topping up an allocation
+  /// changes a row rather than adding a second.
+  @@unique([paymentId, invoiceId])
+  @@index([invoiceId])
+  @@map("seller_payment_allocations")
+}
+
+/// One weekly billing run across every active seller.
+///
+/// Recorded so that a week can be shown to have been billed, once, with a
+/// count of what it produced. The unique period is what stops a retried job
+/// billing a week twice.
+model Settlement {
+  id          String              @id @default(uuid()) @db.Uuid
+  periodStart DateTime            @db.Timestamptz(3)
+  periodEnd   DateTime            @db.Timestamptz(3)
+  currency    String              @default("PKR") @db.VarChar(3)
+  status      SettlementRunStatus @default(RUNNING)
+
+  startedAt     DateTime  @default(now()) @db.Timestamptz(3)
+  completedAt   DateTime? @db.Timestamptz(3)
+  /// Why the run stopped, when it stopped badly.
+  failureReason String?   @db.Text
+
+  /// What the run produced. Counts, not money owed: the money is on the
+  /// invoices.
+  storeCount   Int    @default(0)
+  invoiceCount Int    @default(0)
+  /// The sum of what the run billed for the period itself, excluding anything
+  /// carried forward, so two runs cannot appear to have billed it twice.
+  billedMinor  BigInt @default(0) @db.BigInt
+
+  invoices  SellerInvoice[]
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@unique([periodStart, periodEnd, currency])
+  @@index([status])
+  @@map("settlements")
+}
+
+// ---------------------------------------------------------------------------
+// Payouts, stored instruments, consent and the billing audit trail
+//
+// A payout is money leaving the platform towards a seller. It is marked paid
+// only when the provider says so — never because the instruction was accepted.
+// See docs/payments/PROVIDER_INTEGRATION.md and docs/payments/SECURITY.md.
+// ---------------------------------------------------------------------------
+
+enum SellerPayoutStatus {
+  /// Created, nothing sent to a provider yet.
+  PENDING
+  /// The provider accepted the instruction. This is **not** paid.
+  INSTRUCTED
+  /// The provider confirmed the money reached the seller.
+  PAID
+  FAILED
+  /// Instructed, then withdrawn before the provider acted on it.
+  CANCELLED
+}
+
+/// Money going out to a seller, and how far along it is.
+///
+/// Distinct from SellerPayment, which is money coming *in*. Under cash on
+/// delivery this platform owes sellers nothing, so nothing creates one of
+/// these yet; the model and its postings exist so that the day the platform
+/// does collect a buyer's money, paying it on is a solved problem rather than
+/// a scramble.
+model SellerPayout {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  storeId   String               @db.Uuid
+
+  reference   String             @unique @db.VarChar(64)
+  status      SellerPayoutStatus @default(PENDING)
+  currency    String             @db.VarChar(3)
+  /// Always positive. Direction is the model, not the sign.
+  amountMinor BigInt             @db.BigInt
+
+  /// Which provider, and its handles. Never a bank account number: the
+  /// provider holds those, and this platform deliberately does not.
+  providerName        String? @db.VarChar(64)
+  providerRecipientId String? @db.VarChar(128)
+  providerReference   String? @db.VarChar(128)
+  /// LOCAL_BANK or WIRE, as the provider's capabilities declared it.
+  rail                String? @db.VarChar(32)
+
+  instructedAt  DateTime? @db.Timestamptz(3)
+  /// Set only on authoritative provider confirmation. Nothing else writes it.
+  confirmedAt   DateTime? @db.Timestamptz(3)
+  failedAt      DateTime? @db.Timestamptz(3)
+  failureReason String?   @db.Text
+  cancelledAt   DateTime? @db.Timestamptz(3)
+
+  /// The posting that moved the amount into settlement clearing when the
+  /// instruction was accepted.
+  clearingTransactionId String?            @unique @db.Uuid
+  clearingTransaction   LedgerTransaction? @relation("PayoutClearing", fields: [clearingTransactionId], references: [id], onDelete: Restrict)
+  /// The posting that cleared it out again once the provider confirmed.
+  paidTransactionId     String?            @unique @db.Uuid
+  paidTransaction       LedgerTransaction? @relation("PayoutPaid", fields: [paidTransactionId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([storeId, status])
+  @@map("seller_payouts")
+}
+
+enum SavedPaymentMethodStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+/// A reference to an instrument a provider holds on a seller's behalf.
+///
+/// **This table holds no credentials.** No card number, no CVV, no account
+/// number, no IBAN. Only the provider's token, and the display scraps a person
+/// needs to recognise which instrument is which — a brand and four digits,
+/// which are not a credential and cannot be used to charge anything.
+///
+/// Nothing writes to it yet: no provider is approved for collecting from
+/// sellers in this corridor, so there is no instrument to tokenise.
+model SavedPaymentMethod {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  storeId   String               @db.Uuid
+
+  provider         String @db.VarChar(64)
+  /// The provider's token. Useless on its own and not a credential, but still
+  /// never logged.
+  providerMethodId String @db.VarChar(128)
+
+  /// Display only. "VISA", "4242" — enough to tell two cards apart.
+  brand       String? @db.VarChar(32)
+  last4       String? @db.VarChar(4)
+  expiryMonth Int?
+  expiryYear  Int?
+
+  status    SavedPaymentMethodStatus @default(ACTIVE)
+  isDefault Boolean                  @default(false)
+  revokedAt DateTime?                @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([provider, providerMethodId])
+  @@index([storeId, status])
+  @@map("saved_payment_methods")
+}
+
+enum BillingConsentKind {
+  /// Agreement to the platform's commission and delivery fees.
+  FEE_SCHEDULE
+  /// Agreement that unpaid dues may be carried and collected.
+  SETTLEMENT_TERMS
+  /// Permission to charge a stored instrument without asking each time.
+  RECURRING_CHARGE
+}
+
+/// A record that a seller agreed to something, and to which version of it.
+///
+/// Immutable: consent withdrawn is a new row, not an edit. Being able to show
+/// *what* a seller agreed to and *when* is the whole value of the record, and
+/// a mutable one shows only what somebody last typed.
+model BillingConsent {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  storeId   String               @db.Uuid
+
+  kind            BillingConsentKind
+  /// Which version of the document was agreed to. Without it the record says
+  /// somebody agreed to something nobody can now produce.
+  documentVersion String             @db.VarChar(32)
+
+  acceptedAt  DateTime  @db.Timestamptz(3)
+  /// Withdrawal is recorded here rather than by deleting the row.
+  withdrawnAt DateTime? @db.Timestamptz(3)
+
+  /// Who accepted, as a user id. Not a relation: the record must survive the
+  /// deletion of the account it names.
+  acceptedBy String? @db.Uuid
+  /// Kept for evidential value. Personal data, so it is never rendered to
+  /// another seller and never leaves the server in a response.
+  ipAddress  String? @db.VarChar(64)
+  userAgent  String? @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([storeId, kind])
+  @@map("billing_consents")
+}
+
+/// Something that happened to a seller's billing, recorded as it happened.
+///
+/// The audit trail and the notification queue in one. Append-only: a billing
+/// history that can be edited is not a history. `notifiedAt` is set when a
+/// message about the event went out, which is what stops one being sent twice.
+model BillingEvent {
+  id      String  @id @default(uuid()) @db.Uuid
+  storeId String? @db.Uuid
+
+  /// e.g. INVOICE_ISSUED, PAYMENT_CONFIRMED, PAYOUT_FAILED. Free-form by
+  /// design, like a ledger transaction's kind: the audit trail does not need a
+  /// catalogue of every business event to stay truthful.
+  kind       String   @db.VarChar(64)
+  occurredAt DateTime @db.Timestamptz(3)
+  /// What happened, in enough detail to explain it later. Never a credential,
+  /// and never a token.
+  payload    Json?
+
+  /// Who caused it, where a person did. Null for the weekly run.
+  actorId String? @db.Uuid
+
+  /// When a notification about this went out. Null means nothing was sent.
+  notifiedAt DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([storeId, occurredAt])
+  @@index([kind, occurredAt])
+  @@index([notifiedAt])
+  @@map("billing_events")
+}

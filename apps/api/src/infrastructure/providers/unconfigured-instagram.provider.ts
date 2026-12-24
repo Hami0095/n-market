@@ -8,8 +8,8 @@ import type {
 
 const REASON =
   "Instagram is not configured on this server. Set META_APP_ID, " +
-  "META_APP_SECRET, META_REDIRECT_URI and CREDENTIAL_ENCRYPTION_KEY to " +
-  "enable it.";
+  "META_APP_SECRET, META_LOGIN_CONFIG_ID, META_REDIRECT_URI and " +
+  "CREDENTIAL_ENCRYPTION_KEY to enable it.";
 
 /**
  * What stands in when the server has no Meta app credentials.
