@@ -1,40 +1,60 @@
 "use client";
 
 import { cn, useReducedMotion } from "@marketplace/ui";
-import { motion, type Transition } from "framer-motion";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useTransform,
+  type Transition,
+} from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /**
- * The Trinklin wordmark, with a two-beat hover.
+ * The Trinklin wordmark, with a hover that runs like liquid.
  *
- * The wordmark is an SVG file rather than text, so its colour cannot be
- * animated with `color`. The brand ships the same wordmark in each of its
- * colours, so the hover cross-fades between those files over a highlight that
- * does the same, and no asset is touched:
+ * Two fills travel across the word from the left, one behind the other:
  *
- *   rest      no highlight, the wordmark in brand ink
- *   beat one  deep purple highlight, the wordmark in lime
- *   beat two  lime highlight, the wordmark in black
+ *   lead   deep purple, carrying the wordmark in lime
+ *   trail  lime, carrying the wordmark in black
  *
- * Both beats land inside a quarter of a second -- the whole point is that it
- * snaps rather than glides.
+ * The lead gets the run to itself before the trail sets off, which is the
+ * whole reason the purple is legible. An earlier version cross-faded the two
+ * inside 240ms and the purple held the screen for about a tenth of a second:
+ * technically present, impossible to see.
  *
- * Only opacity is animated, never a colour. Each colour stays a themed class
- * (`bg-ink`, `bg-lime`), so the brand has one source of truth and framer is
- * never asked to interpolate a `var()`, which it does not do dependably.
+ * Each fill is a `clip-path` inset travelling right, its leading corners
+ * rounded and its trailing corners square -- a meniscus, the curved front edge
+ * a liquid makes as it runs, flattening as the fill completes. The box itself
+ * has square corners, so the only curve on screen is the moving edge.
+ *
+ * The clip string is built from a single animated number rather than animated
+ * as a string. Framer interpolates a plain number dependably; whether it
+ * interpolates between two `clip-path` strings is a question about its value
+ * parser, and the answer to a question like that should not decide whether the
+ * animation runs or snaps.
+ *
+ * No colour is animated either. The colours stay themed classes (`bg-ink`,
+ * `bg-lime`), so the brand keeps one source of truth and framer is never asked
+ * to interpolate a `var()`, which it does not do dependably.
  */
 
-/** Fast: two beats, 240ms end to end. `times` puts the turn at 45%. */
-const SWEEP: Transition = {
-  duration: 0.24,
-  times: [0, 0.45, 1],
-  ease: [0.22, 1, 0.36, 1],
-};
+/** How far the fill has run: 0 parked off the left edge, 1 covering the word. */
+type Stage = "lead" | "trail";
 
-/** Leaving is quicker still, and goes straight back rather than replaying. */
-const SETTLE: Transition = { duration: 0.14, ease: [0.22, 1, 0.36, 1] };
+/** Filling: slow out of the gate, quick once it is moving. */
+const FLOW: Transition = { duration: 0.42, ease: [0.65, 0, 0.35, 1] };
+
+/** The trail sets off once the lead is most of the way across. */
+const FLOW_TRAIL: Transition = { ...FLOW, delay: 0.26 };
+
+/** Draining back is quicker than filling, and both fills go together. */
+const DRAIN: Transition = { duration: 0.2, ease: [0.4, 0, 1, 1] };
+
+/** The curve on the leading edge at rest, in percent. Flattens as it fills. */
+const MENISCUS = 70;
 
 export function Logo({
   className,
@@ -43,24 +63,12 @@ export function Logo({
   className?: string;
   tone?: "ink" | "canvas";
 }) {
-  const reduced = useReducedMotion();
   const [hovered, setHovered] = useState(false);
 
   const restSrc =
     tone === "canvas"
       ? "/trinklin/logo/trinklin-lime.svg"
       : "/trinklin/logo/trinklin-ink.svg";
-
-  // Reduced motion still gets the highlight, it just arrives in one step
-  // instead of sweeping through two.
-  const sweeping = hovered && !reduced;
-  const held = hovered && reduced;
-
-  /** [rest, beat one, beat two] while sweeping; a single value otherwise. */
-  const beats = (one: number, two: number, atRest = 0) =>
-    sweeping ? [atRest, one, two] : held ? two : atRest;
-
-  const transition = sweeping ? SWEEP : SETTLE;
 
   return (
     <Link
@@ -72,30 +80,24 @@ export function Logo({
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
     >
-      {/* The negative margin cancels the padding, so adding a highlight does
-          not shift the rest of the header. */}
+      {/* The negative margin cancels the padding, so the header does not shift
+          when a fill appears. Square corners: see the note above. */}
       <span className="relative -mx-2 inline-flex px-2 py-1">
-        <motion.span
-          aria-hidden="true"
-          className="absolute inset-0 rounded-md bg-ink"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: beats(1, 0) }}
-          transition={transition}
+        <Fill
+          src="/trinklin/logo/trinklin-lime.svg"
+          background="bg-ink"
+          filled={hovered}
+          stage="lead"
         />
-        <motion.span
-          aria-hidden="true"
-          className="absolute inset-0 rounded-md bg-lime"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: beats(0, 1) }}
-          transition={transition}
+        <Fill
+          src="/trinklin/logo/trinklin-black.svg"
+          background="bg-lime"
+          filled={hovered}
+          stage="trail"
         />
 
-        {/* The base layer holds the box open; the rest stack over it. */}
-        <motion.span
-          className="relative block"
-          animate={{ opacity: beats(0, 0, 1) }}
-          transition={transition}
-        >
+        {/* The resting wordmark sits underneath and holds the box open. */}
+        <span className="relative block">
           <Image
             src={restSrc}
             alt="Trinklin"
@@ -104,47 +106,71 @@ export function Logo({
             priority
             className="h-7 w-auto"
           />
-        </motion.span>
-
-        <Wordmark
-          src="/trinklin/logo/trinklin-lime.svg"
-          opacity={beats(1, 0)}
-          transition={transition}
-        />
-        <Wordmark
-          src="/trinklin/logo/trinklin-black.svg"
-          opacity={beats(0, 1)}
-          transition={transition}
-        />
+        </span>
       </span>
     </Link>
   );
 }
 
 /**
- * A wordmark stacked over the base one.
+ * One coloured fill and the wordmark it carries, clipped as a single piece so
+ * the word changes colour exactly where the liquid has reached, rather than
+ * fading in across the whole of it at once.
  *
- * `aria-hidden`, with no alt text: the link is already labelled, and three
- * overlapping copies of one word would otherwise be announced three times.
+ * `aria-hidden`, and the image carries no alt text: the link is already
+ * labelled, and the stacked copies of one word would otherwise be announced
+ * once each.
  */
-function Wordmark({
+function Fill({
   src,
-  opacity,
-  transition,
+  background,
+  filled,
+  stage,
 }: {
   src: string;
-  opacity: number | number[];
-  transition: Transition;
+  background: string;
+  filled: boolean;
+  stage: Stage;
 }) {
+  const reduced = useReducedMotion();
+  const progress = useMotionValue(0);
+
+  const clipPath = useTransform(progress, (run: number) => {
+    const remaining = (1 - run) * 100;
+    const curve = (1 - run) * MENISCUS;
+    return `inset(0% ${remaining}% 0% 0% round 0% ${curve}% ${curve}% 0%)`;
+  });
+
+  useEffect(() => {
+    // Reduced motion gets the finished state without the travel.
+    if (reduced) {
+      progress.set(filled ? 1 : 0);
+      return;
+    }
+    const controls = animate(
+      progress,
+      filled ? 1 : 0,
+      filled ? (stage === "trail" ? FLOW_TRAIL : FLOW) : DRAIN,
+    );
+    return () => controls.stop();
+  }, [filled, stage, reduced, progress]);
+
   return (
     <motion.span
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 flex items-center px-2 py-1"
-      initial={{ opacity: 0 }}
-      animate={{ opacity }}
-      transition={transition}
+      className="pointer-events-none absolute inset-0"
+      style={{ clipPath }}
     >
-      <Image src={src} alt="" width={110} height={28} className="h-7 w-auto" />
+      <span className={cn("absolute inset-0", background)} />
+      <span className="absolute inset-0 flex items-center px-2 py-1">
+        <Image
+          src={src}
+          alt=""
+          width={110}
+          height={28}
+          className="h-7 w-auto"
+        />
+      </span>
     </motion.span>
   );
 }
