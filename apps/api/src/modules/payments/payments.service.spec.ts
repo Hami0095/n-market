@@ -439,6 +439,220 @@ describe("startPayment", () => {
   });
 });
 
+/** A payment attempt old enough that a webhook should already have landed. */
+function staleAttempt(overrides: Record<string, unknown> = {}) {
+  return {
+    providerReference: "pi_1",
+    paymentId: "payment-1",
+    payment: {
+      orderId: "order-1",
+      // This seller's share, not the order's total: the reconciler settles
+      // one charge at a time.
+      amount: decimal("6600.00"),
+      order: { currency: "PKR" },
+    },
+    ...overrides,
+  };
+}
+
+describe("reconcilePending", () => {
+  function reconcilable(attempts: unknown[], prov: PaymentProvider) {
+    const { double, tx } = prismaDouble();
+    (
+      double.paymentTransaction as unknown as {
+        findMany: jest.Mock;
+      }
+    ).findMany = jest.fn().mockResolvedValue(attempts);
+    return { service: build(double, [prov]), double, tx };
+  }
+
+  it("confirms an order the provider says was paid", async () => {
+    const stripe = provider({
+      verifyStatus: jest.fn().mockResolvedValue({
+        status: PaymentStatus.PAID,
+        settled: { amount: "6600.00", currency: "PKR" },
+      }),
+    });
+    const { service, tx } = reconcilable([staleAttempt()], stripe);
+
+    const summary = await service.reconcilePending();
+
+    expect(summary).toMatchObject({ examined: 1, confirmed: 1 });
+    expect(tx.payment.update).toHaveBeenCalledWith({
+      where: { id: "payment-1" },
+      data: { status: PaymentStatus.PAID },
+    });
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: "order-1" },
+      data: { status: OrderStatus.CONFIRMED },
+    });
+  });
+
+  it("refuses to confirm when the settled amount is not the payment's", async () => {
+    const stripe = provider({
+      verifyStatus: jest.fn().mockResolvedValue({
+        status: PaymentStatus.PAID,
+        settled: { amount: "60.00", currency: "PKR" },
+      }),
+    });
+    const { service, tx } = reconcilable([staleAttempt()], stripe);
+
+    const summary = await service.reconcilePending();
+
+    expect(summary).toMatchObject({ examined: 1, confirmed: 0, mismatched: 1 });
+    expect(tx.order.update).not.toHaveBeenCalled();
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
+  it("settles one seller's charge against that seller's share, not the order total", async () => {
+    // The regression this guards: comparing against `order.total` refused
+    // every charge on a multi-seller basket, because no single charge is ever
+    // the whole order. Such an order would have sat PENDING forever with the
+    // money already taken.
+    const stripe = provider({
+      verifyStatus: jest.fn().mockResolvedValue({
+        status: PaymentStatus.PAID,
+        settled: { amount: "3296.97", currency: "PKR" },
+      }),
+    });
+    const { service, tx } = reconcilable(
+      [
+        staleAttempt({
+          providerReference: "pi_seller_a",
+          paymentId: "payment-a",
+          payment: {
+            orderId: "order-1",
+            amount: decimal("3296.97"),
+            order: { currency: "PKR" },
+          },
+        }),
+      ],
+      stripe,
+    );
+
+    const summary = await service.reconcilePending();
+
+    expect(summary).toMatchObject({ examined: 1, confirmed: 1, mismatched: 0 });
+    expect(tx.payment.update).toHaveBeenCalled();
+  });
+
+  it("still refuses a charge settled for another seller's amount", async () => {
+    const stripe = provider({
+      verifyStatus: jest.fn().mockResolvedValue({
+        // The other seller's share of the same basket: a real figure, but not
+        // this charge's, so it must not confirm this one.
+        status: PaymentStatus.PAID,
+        settled: { amount: "3503.03", currency: "PKR" },
+      }),
+    });
+    const { service, tx } = reconcilable(
+      [
+        staleAttempt({
+          paymentId: "payment-a",
+          payment: {
+            orderId: "order-1",
+            amount: decimal("3296.97"),
+            order: { currency: "PKR" },
+          },
+        }),
+      ],
+      stripe,
+    );
+
+    const summary = await service.reconcilePending();
+
+    expect(summary).toMatchObject({ confirmed: 0, mismatched: 1 });
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
+  it("settles each seller's charge on one order independently", async () => {
+    const stripe = provider({
+      verifyStatus: jest
+        .fn()
+        .mockResolvedValueOnce({
+          status: PaymentStatus.PAID,
+          settled: { amount: "3296.97", currency: "PKR" },
+        })
+        .mockResolvedValueOnce({
+          status: PaymentStatus.PAID,
+          settled: { amount: "3503.03", currency: "PKR" },
+        }),
+    });
+    const { service } = reconcilable(
+      [
+        staleAttempt({
+          providerReference: "pi_a",
+          paymentId: "payment-a",
+          payment: {
+            orderId: "order-1",
+            amount: decimal("3296.97"),
+            order: { currency: "PKR" },
+          },
+        }),
+        staleAttempt({
+          providerReference: "pi_b",
+          paymentId: "payment-b",
+          payment: {
+            orderId: "order-1",
+            amount: decimal("3503.03"),
+            order: { currency: "PKR" },
+          },
+        }),
+      ],
+      stripe,
+    );
+
+    const summary = await service.reconcilePending();
+
+    // Two charges on one order are two separate settlements, not one.
+    expect(summary).toMatchObject({ examined: 2, confirmed: 2, mismatched: 0 });
+  });
+
+  it("leaves an attempt the provider still calls pending", async () => {
+    const stripe = provider({
+      verifyStatus: jest
+        .fn()
+        .mockResolvedValue({ status: PaymentStatus.PENDING, settled: null }),
+    });
+    const { service, tx } = reconcilable([staleAttempt()], stripe);
+
+    const summary = await service.reconcilePending();
+
+    expect(summary).toMatchObject({ stillPending: 1, confirmed: 0 });
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
+  it("examines a payment once even when checkout was replayed", async () => {
+    const stripe = provider({
+      verifyStatus: jest.fn().mockResolvedValue({
+        status: PaymentStatus.PAID,
+        settled: { amount: "6600.00", currency: "PKR" },
+      }),
+    });
+    const { service } = reconcilable(
+      [staleAttempt(), staleAttempt(), staleAttempt()],
+      stripe,
+    );
+
+    const summary = await service.reconcilePending();
+
+    expect(summary).toMatchObject({ examined: 1, confirmed: 1 });
+    expect(stripe.verifyStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a provider it cannot reach instead of failing the run", async () => {
+    const stripe = provider({
+      verifyStatus: jest.fn().mockRejectedValue(new Error("network down")),
+    });
+    const { service, tx } = reconcilable([staleAttempt()], stripe);
+
+    const summary = await service.reconcilePending();
+
+    expect(summary).toMatchObject({ unreachable: 1, confirmed: 0 });
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+});
+
 describe("handleWebhook", () => {
   const body = Buffer.from("{}");
   const verified = {

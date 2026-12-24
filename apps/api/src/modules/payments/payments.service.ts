@@ -274,33 +274,187 @@ export class PaymentsService {
       return;
     }
 
-    const status = statusFor(eventType);
+    await this.settle({
+      paymentId: transaction.paymentId,
+      orderId: transaction.payment.orderId,
+      providerReference: intentId,
+      // The payment status this event implies, in the same vocabulary
+      // startPayment writes. The provider's own event type is already
+      // recorded against its event id in webhook_events, so storing it here
+      // too would put two vocabularies in one column.
+      status: statusFor(eventType),
+      payload,
+    });
+  }
 
+  /**
+   * Moves a payment and its order to a settled state, in one transaction.
+   *
+   * The webhook and the reconciler both end here on purpose: two code paths
+   * writing the same money state is how they drift apart, and an order that
+   * is paid but not confirmed is exactly the bug this guards against.
+   */
+  private async settle(move: {
+    paymentId: string;
+    orderId: string;
+    providerReference: string;
+    status: PaymentStatus;
+    payload?: unknown;
+  }): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await tx.payment.update({
-        where: { id: transaction.paymentId },
-        data: { status },
+        where: { id: move.paymentId },
+        data: { status: move.status },
       });
 
       await tx.paymentTransaction.create({
         data: {
-          paymentId: transaction.paymentId,
-          providerReference: intentId,
-          // The payment status this event implies, in the same vocabulary
-          // startPayment writes. The provider's own event type is already
-          // recorded against its event id in webhook_events, so storing it
-          // here too would put two vocabularies in one column.
-          status,
-          rawPayload: payload as Prisma.InputJsonValue,
+          paymentId: move.paymentId,
+          providerReference: move.providerReference,
+          status: move.status,
+          ...(move.payload === undefined
+            ? {}
+            : { rawPayload: move.payload as Prisma.InputJsonValue }),
         },
       });
 
-      if (status === PaymentStatus.PAID)
+      if (move.status === PaymentStatus.PAID)
         await tx.order.update({
-          where: { id: transaction.payment.orderId },
+          where: { id: move.orderId },
           data: { status: OrderStatus.CONFIRMED },
         });
     });
+  }
+
+  /**
+   * Re-reads the provider for payments a webhook never resolved.
+   *
+   * A missed webhook leaves a buyer charged and an order unconfirmed, and
+   * nothing in the system recovers from that on its own: Stripe retries for a
+   * while and then gives up. This asks the provider what really happened and
+   * applies it, which is the same question `verifyStatus` answers for the
+   * payment page.
+   *
+   * It is deliberately conservative. It only looks at attempts old enough that
+   * a webhook should already have arrived, and it refuses to mark an order
+   * paid when the amount the provider settled is not the amount the order
+   * asked for -- that mismatch is reported, never quietly accepted.
+   */
+  async reconcilePending(
+    options: { olderThanMinutes?: number; limit?: number } = {},
+  ) {
+    const olderThanMinutes = options.olderThanMinutes ?? 10;
+    const limit = Math.min(options.limit ?? 100, 500);
+    const cutoff = new Date(Date.now() - olderThanMinutes * 60_000);
+
+    const stale = await this.prisma.paymentTransaction.findMany({
+      where: {
+        status: PaymentStatus.PENDING,
+        createdAt: { lt: cutoff },
+        providerReference: { not: null },
+        payment: {
+          status: PaymentStatus.PENDING,
+          order: { status: { not: OrderStatus.CANCELLED } },
+        },
+      },
+      orderBy: { createdAt: "asc" },
+      take: limit,
+      select: {
+        providerReference: true,
+        paymentId: true,
+        payment: {
+          select: {
+            orderId: true,
+            // The amount THIS charge was for, not the order's. An order
+            // spanning several sellers is several charges, and each one
+            // settles for its own seller's share.
+            amount: true,
+            order: { select: { currency: true } },
+          },
+        },
+      },
+    });
+
+    // One attempt per payment: a replayed checkout can leave several.
+    const seen = new Set<string>();
+    const summary = {
+      examined: 0,
+      confirmed: 0,
+      failed: 0,
+      stillPending: 0,
+      mismatched: 0,
+      unreachable: 0,
+    };
+
+    for (const attempt of stale) {
+      if (seen.has(attempt.paymentId)) continue;
+      seen.add(attempt.paymentId);
+      summary.examined += 1;
+
+      const reference = attempt.providerReference as string;
+      const order = attempt.payment.order;
+
+      let result;
+      try {
+        result = await this.selectProvider(order.currency).verifyStatus(
+          reference,
+        );
+      } catch (error) {
+        summary.unreachable += 1;
+        this.logger.error(
+          `Could not read ${reference} from the provider: ${
+            error instanceof Error ? error.message : "unknown error"
+          }`,
+        );
+        continue;
+      }
+
+      if (result.status === PaymentStatus.PENDING) {
+        summary.stillPending += 1;
+        continue;
+      }
+
+      if (result.status === PaymentStatus.PAID) {
+        // What this seller's charge was for. Comparing against the order
+        // total would refuse every charge on a multi-seller basket, because
+        // no single charge is ever the whole order.
+        const expected = attempt.payment.amount.toFixed(2);
+        const settled = result.settled;
+        if (
+          !settled ||
+          settled.amount !== expected ||
+          settled.currency !== order.currency
+        ) {
+          // Never confirm an order against an amount nobody can account for.
+          summary.mismatched += 1;
+          this.logger.error(
+            `Refusing to settle ${reference}: provider reports ` +
+              `${settled ? `${settled.amount} ${settled.currency}` : "no amount"}, ` +
+              `payment ${attempt.paymentId} on order ${attempt.payment.orderId} ` +
+              `expects ${expected} ${order.currency}`,
+          );
+          continue;
+        }
+      }
+
+      await this.settle({
+        paymentId: attempt.paymentId,
+        orderId: attempt.payment.orderId,
+        providerReference: reference,
+        status: result.status,
+      });
+
+      if (result.status === PaymentStatus.PAID) summary.confirmed += 1;
+      else summary.failed += 1;
+
+      this.logger.log(
+        `Reconciled ${reference}: ${result.status} (no webhook had resolved it)`,
+      );
+    }
+
+    if (summary.examined)
+      this.logger.log(`Reconciliation: ${JSON.stringify(summary)}`);
+    return summary;
   }
 
   private selectProvider(currency: string): PaymentProvider {
