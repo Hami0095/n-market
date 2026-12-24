@@ -146,7 +146,7 @@ Set on all three Vercel projects, per environment:
 | `NEXT_PUBLIC_API_URL`           | Includes the `/v1` suffix                                                                                                              |
 | `NEXT_PUBLIC_MARKETPLACE_URL`   |                                                                                                                                        |
 | `NEXT_PUBLIC_SELLER_PORTAL_URL` |                                                                                                                                        |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Required for Google sign-in                                                                                                            |
+| `NEXT_PUBLIC_SUPABASE_URL`      | Google sign-in, and product image upload                                                                                               |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The anon key, never the service-role key                                                                                               |
 | `NEXT_PUBLIC_ENABLE_MOCKS`      | **Must be unset or `false`.** Set to `true` it substitutes sample data when an endpoint 404s, so a broken API looks like a working one |
 
