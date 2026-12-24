@@ -16,7 +16,7 @@ PostgreSQL is authoritative. There is no Redis in either environment, and none
 is needed: `REDIS_URL` appears in `.env.example` but no application code reads
 it. Do not provision one until something does.
 
-## The three Vercel projects
+## The four Vercel projects
 
 One Vercel project per application, all pointing at this repository. The only
 setting that matters for a pnpm/Turborepo monorepo is **Root Directory**:
@@ -53,34 +53,58 @@ read when the app runs. Two consequences that cause real incidents:
 that, Turborepo's cache key ignores them and a cached build can be served with
 another environment's values inlined.
 
-## The API host
+## The API on Vercel
 
-The workflow builds `apps/api/Dockerfile` and pushes it to
-`ghcr.io/<owner>/<repo>/api`, tagged with the commit SHA. Any host that can pull
-a container image works -- Railway, Render, Fly.io, Cloud Run. The image is
-deliberately host-neutral; only the release step is host-specific.
+The API is a fourth Vercel project, Root Directory `apps/api`. It is **not** a
+long-running server there:
 
-The image is built from the **repository root**, because the API imports
-`@marketplace/types` and `@marketplace/validation` as workspace packages:
+- `api/index.ts` exports the handler. It must never call `app.listen()` --
+  pointing Vercel at an entry that starts a listener makes every request fail
+  with `FUNCTION_INVOCATION_FAILED`, because the platform invokes an exported
+  handler and never dials a port.
+- `src/bootstrap.ts` holds the configuration both entry points share, so the
+  port listener used locally and the serverless handler cannot drift apart.
+  CORS, helmet or the `/v1` prefix applied in one and not the other is how a
+  deployed API ends up behaving unlike the one that was tested.
+- `vercel.json` rewrites every path to that one function, so routes stay at
+  `/v1/...` rather than moving under `/api/`.
+- The initialised app is cached across warm invocations, along with its Prisma
+  connection pool. A failed cold start is deliberately not cached, so one
+  transient fault is not replayed to every later request on that instance.
+- `vercel-build` runs `prisma generate` before `nest build`. The Prisma client
+  is generated code; without it the build fails on every `Role` and
+  `Prisma.Decimal`.
 
-```sh
-docker build -f apps/api/Dockerfile -t marketplace-api .
-```
+Health check: `GET /v1/health`, unauthenticated, 200 with a JSON body. Note the
+`/v1` prefix -- a check against `/health` gets a 404.
 
-Host settings:
+### What serverless costs us
 
-- **Port** `3001`, or set `API_PORT`.
-- **Health check** `GET /v1/health`. The route is unauthenticated and returns
-  200 with a JSON body. Note the `/v1` prefix -- the API mounts everything
-  under it, and a check against `/health` gets a 404.
-- **Start command** none. The image's `CMD` is correct. Do not override it with
-  `node dist/main.js`: `tsconfig.json` sets `rootDir` to the repository root, so
-  the compiler mirrors the workspace layout and the entry point is
-  `dist/apps/api/src/main.js`.
+Three real consequences, none of which fail loudly:
 
-Finish the release step in `.github/workflows/deploy.yml` once the host is
-chosen. It currently fails loudly when `API_DEPLOY_HOOK_URL` is unset, rather
-than reporting a success that released nothing.
+- **Rate limiting is per instance, not global.** `ThrottlerModule` keeps its
+  counters in memory, so the configured 120 requests a minute applies to each
+  instance separately. It does not error; it simply stops being the limit it
+  appears to be. Making it global needs shared storage, which is not worth a
+  database write per request until abuse is real.
+- **No background work.** There is no process between requests, so anything
+  scheduled has to arrive as a request, via Vercel Cron.
+- **Cold starts open database connections.** See the pooling note below; this
+  is the one that will bite first.
+
+### Database connections
+
+This is the setting most likely to take the site down under load, and the two
+ports are not interchangeable:
+
+| Used by                 | Port     | Mode        | Why                                                                                   |
+| ----------------------- | -------- | ----------- | ------------------------------------------------------------------------------------- |
+| The running API         | **6543** | transaction | Each cold start otherwise opens a new Prisma pool and exhausts the connection limit   |
+| `prisma migrate deploy` | **5432** | session     | Migrate takes advisory locks and runs DDL, neither of which survives transaction mode |
+
+So the API's `DATABASE_URL` points at 6543 with
+`?pgbouncer=true&connection_limit=1`, while `MIGRATION_DATABASE_URL` points at 5432. Setting the API to 5432 appears to work and then fails under concurrency,
+which is the worst way for this to go wrong.
 
 ## Secrets and variables
 
@@ -90,7 +114,6 @@ Per GitHub Environment (`staging`, `production`). Require reviewers on
 | Name                     | Kind     | Notes                                |
 | ------------------------ | -------- | ------------------------------------ |
 | `MIGRATION_DATABASE_URL` | secret   | Port **5432**, never 6543. See below |
-| `API_DEPLOY_HOOK_URL`    | secret   | The API host's deploy trigger        |
 | `API_PUBLIC_URL`         | variable | Used by the post-deploy health check |
 
 Each environment points at **its own Supabase project**. Staging must not share
@@ -123,23 +146,25 @@ connection fails with a confusing DNS error.
 
 Every variable below is read by code on this branch. Values are per environment.
 
-| Variable                          | Required     | Notes                                                                                                                                        |
-| --------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                    | yes          | Read by Prisma from `schema.prisma`, not `process.env`                                                                                       |
-| `NODE_ENV`                        | yes          | `production`                                                                                                                                 |
-| `API_PORT`                        | no           | Defaults to 3001                                                                                                                             |
-| `API_PUBLIC_URL`                  | yes          | The API's own public origin                                                                                                                  |
-| `CORS_ORIGIN`                     | yes          | Comma-separated exact origins of the three apps. An empty value allows nothing, so a missing value shows up as every browser request failing |
-| `COOKIE_SECURE`                   | yes          | `true` in both deployed environments                                                                                                         |
-| `JWT_SECRET`                      | yes          | 32+ random bytes, different per environment                                                                                                  |
-| `JWT_EXPIRES_IN`                  | no           | Defaults to 15m                                                                                                                              |
-| `AUTH_REFRESH_TOKEN_TTL_DAYS`     | no           | Defaults to 30                                                                                                                               |
-| `SUPABASE_URL`                    | **yes**      | See below                                                                                                                                    |
-| `SUPABASE_SERVICE_ROLE_KEY`       | **yes**      | Server-side only. Never expose it to a browser                                                                                               |
-| `SELLER_PORTAL_URL`               | yes          | Where the Instagram callback returns the seller                                                                                              |
-| `CREDENTIAL_ENCRYPTION_KEY`       | if Instagram | 32 bytes; `openssl rand -base64 32`. Rotating it makes stored tokens unreadable and forces every seller to reconnect                         |
-| `META_APP_ID` / `META_APP_SECRET` | if Instagram | Meta app credentials                                                                                                                         |
-| `META_REDIRECT_URI`               | if Instagram | Must match the saved configuration exactly, `/v1` prefix included. HTTPS is mandatory                                                        |
+| Variable                          | Required          | Notes                                                                                                                                        |
+| --------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                    | yes               | Read by Prisma from `schema.prisma`, not `process.env`                                                                                       |
+| `NODE_ENV`                        | yes               | `production`                                                                                                                                 |
+| `API_PORT`                        | no                | Defaults to 3001                                                                                                                             |
+| `API_PUBLIC_URL`                  | yes               | The API's own public origin                                                                                                                  |
+| `CORS_ORIGIN`                     | yes               | Comma-separated exact origins of the three apps. An empty value allows nothing, so a missing value shows up as every browser request failing |
+| `COOKIE_SECURE`                   | yes               | `true` in both deployed environments                                                                                                         |
+| `JWT_SECRET`                      | yes               | 32+ random bytes, different per environment                                                                                                  |
+| `JWT_EXPIRES_IN`                  | no                | Defaults to 15m                                                                                                                              |
+| `AUTH_REFRESH_TOKEN_TTL_DAYS`     | no                | Defaults to 30                                                                                                                               |
+| `SUPABASE_URL`                    | **yes**           | See below                                                                                                                                    |
+| `SUPABASE_SERVICE_ROLE_KEY`       | **yes**           | Server-side only. Never expose it to a browser                                                                                               |
+| `SELLER_PORTAL_URL`               | yes               | Where the Instagram callback returns the seller                                                                                              |
+| `IMAGE_STORAGE`                   | **yes on Vercel** | Set to `supabase`. Unset it defaults to `local`, which writes to disk and fails on a read-only filesystem                                    |
+| `SUPABASE_IMAGE_BUCKET`           | no                | Defaults to `store-images`                                                                                                                   |
+| `CREDENTIAL_ENCRYPTION_KEY`       | if Instagram      | 32 bytes; `openssl rand -base64 32`. Rotating it makes stored tokens unreadable and forces every seller to reconnect                         |
+| `META_APP_ID` / `META_APP_SECRET` | if Instagram      | Meta app credentials                                                                                                                         |
+| `META_REDIRECT_URI`               | if Instagram      | Must match the saved configuration exactly, `/v1` prefix included. HTTPS is mandatory                                                        |
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are **hard requirements at
 boot**, not optional. `SupabaseService.onModuleInit` throws without them and
@@ -188,27 +213,22 @@ not roll back.** That asymmetry is the reason for the expand-only rule above.
 
 ## Before the first production release
 
-- [ ] Create the `develop` branch. It does not exist yet, so the staging half
-      of the workflow has nothing to trigger it.
-- [ ] Protect `main` and `develop` as branches: no direct pushes, CI
-      required. The environment branch policies above restrict deployments, not
-      pushes, so this is still outstanding.
-- [ ] **Move API image uploads off local disk.** `LocalImageStorageProvider`
-      writes to `process.cwd()/uploads` and `main.ts` serves that directory
-      statically. Seller logos, covers and Instagram-imported media therefore
-      vanish on every redeploy, and are invisible to a second instance. Product
-      images already go from the browser straight to Supabase Storage; the API's
-      own uploads need the same, behind the existing `ImageStorageProvider`
-      interface. This blocks launch, not staging.
+- [x] Create the `develop` branch, and protect both branches: pull requests
+      required, force pushes and deletion blocked. No status check is required
+      yet, and `enforce_admins` is off, so an admin can still push directly.
+- [x] **Move API image uploads off local disk.** Done:
+      `SupabaseImageStorageProvider` files them in Supabase Storage, selected by
+      `IMAGE_STORAGE=supabase`. The `store-images` bucket must exist and be
+      public. Validation is shared with the local provider, so the content-type
+      allowlist, the 5 MB cap and the magic-byte check cannot drift apart.
 - [ ] Remove the `picsum.photos` entries from each `next.config.mjs`
       `remotePatterns` once placeholder imagery is gone.
 - [ ] Create a Supabase project for production, separate from the one used for
       development and staging, and set `MIGRATION_DATABASE_URL` on the
       `production` environment to its port-5432 connection string.
-- [ ] Decide on connection pooling for the **running** API, which is a separate
-      question from migrations. Each instance holds a Prisma pool against a
-      modest connection limit, so either keep one instance or point the API at
-      the pooler on 6543 with `?pgbouncer=true`, keeping migrations on 5432.
+- [ ] Point the API's `DATABASE_URL` at port 6543 with
+      `?pgbouncer=true&connection_limit=1`, keeping `MIGRATION_DATABASE_URL` on 5432. Port 5432 for the API appears to work and then fails under
+      concurrency.
 - [ ] Confirm `CORS_ORIGIN` lists the real deployed origins, including the
       staging preview domains.
 - [ ] Confirm `NEXT_PUBLIC_ENABLE_MOCKS` is not `true` anywhere.
