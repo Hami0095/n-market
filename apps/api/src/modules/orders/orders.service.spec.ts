@@ -42,6 +42,7 @@ function line(storeId: string, unitPrice: number, quantity = 1): PricedLine {
 
 function build(lines: PricedLine[], deliveryFee = 250) {
   const created: Record<string, unknown>[] = [];
+  const items: Record<string, unknown>[] = [];
   const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
 
   const sellerOrders = [...new Set(lines.map((l) => l.store.id))].map(
@@ -83,6 +84,11 @@ function build(lines: PricedLine[], deliveryFee = 250) {
         sellerOrders,
       })),
     },
+    orderItem: {
+      createMany: jest.fn(async (args: { data: unknown[] }) =>
+        items.push(...(args.data as Record<string, unknown>[])),
+      ),
+    },
     payment: {
       createMany: jest.fn(async (args: { data: unknown[] }) =>
         created.push(...(args.data as Record<string, unknown>[])),
@@ -111,7 +117,7 @@ function build(lines: PricedLine[], deliveryFee = 250) {
     })),
   } as unknown as CheckoutService;
 
-  return { service: new OrdersService(prisma, checkout), created, tx };
+  return { service: new OrdersService(prisma, checkout), created, items, tx };
 }
 
 /**
@@ -182,36 +188,36 @@ describe("placeOrder", () => {
   });
 
   it("records what the platform keeps on each payment", async () => {
-    process.env.PLATFORM_COMMISSION_BPS = "1000"; // 10%
-    try {
-      const { service, created } = build([line("a", 1000)], 100);
-
-      await service.placeOrder("user-1", {
-        lines: cartInput,
-        checkout: checkoutInput,
-      });
-
-      // 10% of the goods, plus the whole delivery fee the platform allocated.
-      expect(created[0].platformFee).toBe("200.00");
-      expect(created[0].amount).toBe("1100.00");
-    } finally {
-      delete process.env.PLATFORM_COMMISSION_BPS;
-    }
-  });
-
-  it("takes no commission unless one is configured", async () => {
-    const { service, created } = build([line("a", 1000)], 0);
+    const { service, created } = build([line("a", 1000, 3)], 100);
 
     await service.placeOrder("user-1", {
       lines: cartInput,
       checkout: checkoutInput,
     });
 
-    expect(created[0].platformFee).toBe("0.00");
+    // PKR 1 for each of three items, plus the delivery the platform allocated.
+    expect(created[0].platformFee).toBe("103.00");
+    expect(created[0].amount).toBe("3100.00");
   });
 
-  it("ignores a commission that is not whole basis points", async () => {
-    process.env.PLATFORM_COMMISSION_BPS = "not-a-number";
+  it("charges the configured rate rather than the default", async () => {
+    process.env.PLATFORM_COMMISSION_PER_ITEM_MINOR = "250";
+    try {
+      const { service, created } = build([line("a", 1000, 2)], 0);
+
+      await service.placeOrder("user-1", {
+        lines: cartInput,
+        checkout: checkoutInput,
+      });
+
+      expect(created[0].platformFee).toBe("5.00");
+    } finally {
+      delete process.env.PLATFORM_COMMISSION_PER_ITEM_MINOR;
+    }
+  });
+
+  it("takes no commission when the rate is set to nothing", async () => {
+    process.env.PLATFORM_COMMISSION_PER_ITEM_MINOR = "0";
     try {
       const { service, created } = build([line("a", 1000)], 0);
 
@@ -222,8 +228,41 @@ describe("placeOrder", () => {
 
       expect(created[0].platformFee).toBe("0.00");
     } finally {
-      delete process.env.PLATFORM_COMMISSION_BPS;
+      delete process.env.PLATFORM_COMMISSION_PER_ITEM_MINOR;
     }
+  });
+
+  it("refuses to place an order when the configured rate is malformed", async () => {
+    // Better to fail the checkout than to bill every seller the wrong amount.
+    process.env.PLATFORM_COMMISSION_PER_ITEM_MINOR = "not-a-number";
+    try {
+      const { service } = build([line("a", 1000)], 0);
+
+      await expect(
+        service.placeOrder("user-1", {
+          lines: cartInput,
+          checkout: checkoutInput,
+        }),
+      ).rejects.toThrow(/whole number of minor units/);
+    } finally {
+      delete process.env.PLATFORM_COMMISSION_PER_ITEM_MINOR;
+    }
+  });
+
+  it("attaches each item to the seller fulfilling it, with the rate it was sold at", async () => {
+    const { service, items } = build([line("a", 900, 2), line("b", 300)], 0);
+
+    await service.placeOrder("user-1", {
+      lines: cartInput,
+      checkout: checkoutInput,
+    });
+
+    expect(
+      items.map((item) => [item.sellerOrderId, item.commissionPerUnitMinor]),
+    ).toEqual([
+      ["so-a", 100],
+      ["so-b", 100],
+    ]);
   });
 
   it("marks a cash order's payments as cash, not as an online charge", async () => {

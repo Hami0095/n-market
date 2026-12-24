@@ -16,27 +16,39 @@ Updated 2026-12-24.
   `LedgerService`, `LedgerModule`.
 - 47 tests: 36 unit, 11 integration against PostgreSQL.
 
+**Phase 2 — commission engine.** Same branch.
+
+- `docs/payments/COMMISSION.md` — the rate, the cap, the trigger, the posting.
+- Migration `20261224160000_order_item_commission_snapshot` — `order_items`
+  gains `sellerOrderId` and `commissionPerUnitMinor`, both additive.
+- `apps/api/src/modules/commissions/` — `commission-policy.ts` (pure) and
+  `CommissionsService`, which computes a seller order's fee from snapshots and
+  posts it.
+- `apps/api/src/modules/fulfilment/fulfilment.service.ts` — the delivery and
+  return transitions, each atomic with its ledger posting.
+- `seller-split.ts` now charges a flat fee per item, capped at the seller's
+  goods, in place of basis points.
+- 69 further tests.
+
 ## Not started
 
-| Phase | Work                                                                                            | Blocked on                                     |
-| ----- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 2     | Commission engine: per-item rate, snapshotted at order-item level, posted on confirmed delivery | A decision on the commission basis — see below |
-| 3     | Seller billing profile, invoices and invoice lines                                              | Phase 2                                        |
-| 4     | Weekly settlement runs, dues carried forward, grace period, credit limit                        | Phase 3                                        |
-| 5     | Seller payouts, with a provider confirmation step                                               | No provider is approved for this corridor      |
-| 6     | Online collection, saved payment methods, billing consent                                       | Same                                           |
-| 7     | Reconciliation and billing notifications                                                        | Phases 4–6                                     |
-| 8     | Seller-facing billing UI                                                                        | Phases 3–4                                     |
+| Phase | Work                                                                                                                                  | Blocked on                                |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| 2a    | **The seller orders API**, so a delivery can actually be confirmed. The transition service exists and is tested; nothing can reach it | Nothing — this is next                    |
+| 3     | Seller billing profile, invoices and invoice lines                                                                                    | Phase 2a                                  |
+| 4     | Weekly settlement runs, dues carried forward, grace period, credit limit                                                              | Phase 3                                   |
+| 5     | Seller payouts, with a provider confirmation step                                                                                     | No provider is approved for this corridor |
+| 6     | Online collection, saved payment methods, billing consent                                                                             | Same                                      |
+| 7     | Reconciliation and billing notifications                                                                                              | Phases 4–6                                |
+| 8     | Seller-facing billing UI                                                                                                              | Phases 3–4                                |
 
 ## Decisions still open
 
-1. **Commission basis.** The code charges `PLATFORM_COMMISSION_BPS`, a
-   percentage of goods. The brief locks it to **PKR 1 per item**. These are
-   different numbers and the ledger does not care which, but the commission
-   engine does, and whichever is chosen has to be snapshotted per order item so
-   a later rate change cannot restate history. The current per-seller split
-   snapshots a percentage into `Payment.platformFee`; moving to per-item means
-   a new snapshot column on `OrderItem`.
+1. **Nothing can confirm a delivery yet.** `FulfilmentService.confirmDelivery`
+   is written, tested and atomic with its ledger posting, but it has no HTTP
+   route: the seller orders API has never been built and the seller portal's
+   orders screen reads mock data. Until that exists, commission does not
+   accrue in practice. This is the single most important remaining gap.
 
 2. **The delivery fee.** The platform currently keeps all of it
    (`platformFee = commission + deliveryShare`). The brief does not say. It is

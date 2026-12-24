@@ -6,6 +6,7 @@ import {
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import { asDecimal, splitAcrossSellers } from "./seller-split";
+import { configuredCommissionPerUnitMinor } from "../commissions/commission-policy";
 import { CheckoutService } from "../checkout/checkout.service";
 
 type StoreRef = {
@@ -63,20 +64,6 @@ type FrontendPaymentStatus =
  * many minor units a unit of money has.
  */
 const ORDER_CURRENCY = "PKR";
-
-/**
- * The platform's commission on a seller's goods, in basis points.
- *
- * Defaults to zero, which is what this platform charged before per-seller
- * payments existed. A default of anything else would be this code inventing a
- * commercial term; set `PLATFORM_COMMISSION_BPS` to charge one.
- */
-function commissionBps(): number {
-  const configured = Number(process.env.PLATFORM_COMMISSION_BPS?.trim());
-  return Number.isInteger(configured) && configured >= 0 && configured <= 10_000
-    ? configured
-    : 0;
-}
 
 /**
  * One payment status for an order collected as several charges.
@@ -146,14 +133,18 @@ export class OrdersService {
     // destination. The split is computed here, from the priced lines, so the
     // figures the buyer is charged and the figures the order records come from
     // the same arithmetic rather than being derived twice.
+    // Read once, here, and then snapshotted onto every item below. Reading it
+    // again later would let a rate change restate an order already placed.
+    const commissionPerUnitMinor = configuredCommissionPerUnitMinor();
     const shares = splitAcrossSellers({
       currency: ORDER_CURRENCY,
       lines: pricedLines.map((line) => ({
         storeId: line.store.id,
+        quantity: line.quantity,
         lineTotal: (line.unitPrice * line.quantity).toFixed(2),
       })),
       deliveryFee: deliveryFee.toFixed(2),
-      commissionBps: commissionBps(),
+      commissionPerUnitMinor,
     });
     const storeIds = shares.map((share) => share.storeId);
     // The order's own fee figure is the sum of what each charge keeps, so the
@@ -192,38 +183,45 @@ export class OrdersService {
               status: OrderStatus.PENDING,
             })),
           },
-          items: {
-            create: pricedLines.map((l) => ({
-              variantId: l.variantId,
-              productNameSnapshot: l.productName,
-              skuSnapshot: l.sku,
-              variantSnapshot: {
-                name: l.variantName,
-                productId: l.productId,
-                productSlug: l.productSlug,
-                imageUrl: l.imageUrl,
-              },
-              purchasePriceSnapshot: l.unitPrice,
-              quantity: l.quantity,
-            })),
-          },
         },
         include: {
-          items: true,
           sellerOrders: { select: { id: true, storeId: true } },
         },
       });
 
-      // Payments are created after the seller orders, because each one is
-      // attached to the seller order it collects for. A basket spanning two
-      // sellers is two charges, and one row per charge is what lets each be
-      // confirmed, refunded and reconciled on its own.
       const sellerOrderByStore = new Map(
         order.sellerOrders.map((sellerOrder) => [
           sellerOrder.storeId,
           sellerOrder.id,
         ]),
       );
+
+      // Items are created after the seller orders, because each one records
+      // which seller is fulfilling it. Commission is charged per item and
+      // earned per seller order, so that link is what makes a seller's bill
+      // answerable from the order itself.
+      await tx.orderItem.createMany({
+        data: pricedLines.map((l) => ({
+          orderId: order.id,
+          sellerOrderId: sellerOrderByStore.get(l.store.id)!,
+          variantId: l.variantId,
+          productNameSnapshot: l.productName,
+          skuSnapshot: l.sku,
+          variantSnapshot: {
+            name: l.variantName,
+            productId: l.productId,
+            productSlug: l.productSlug,
+            imageUrl: l.imageUrl,
+          },
+          purchasePriceSnapshot: l.unitPrice,
+          quantity: l.quantity,
+          commissionPerUnitMinor,
+        })),
+      });
+
+      // Payments are attached to the seller order they collect for. A basket
+      // spanning two sellers is two charges, and one row per charge is what
+      // lets each be confirmed, refunded and reconciled on its own.
       const provider =
         input.checkout.paymentMethod === "COD" ? "COD" : "ONLINE";
       await tx.payment.createMany({

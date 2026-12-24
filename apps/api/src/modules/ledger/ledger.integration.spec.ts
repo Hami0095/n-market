@@ -36,8 +36,16 @@ describeWithDatabase("ledger tables", () => {
   // The database is remote, so a posting is a network round trip or several.
   jest.setTimeout(60_000);
 
-  const prisma = new PrismaClient();
-  const service = new LedgerService(prisma as unknown as PrismaService);
+  // Connected in beforeAll rather than here, because Jest runs the body of a
+  // skipped describe: building a client at this point would open a connection
+  // on a machine that has no database and then never close it.
+  let prisma: PrismaClient;
+  let service: LedgerService;
+
+  beforeAll(() => {
+    prisma = new PrismaClient();
+    service = new LedgerService(prisma as unknown as PrismaService);
+  });
   const currency = "PKR";
   const stores: string[] = [];
 

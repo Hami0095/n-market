@@ -21,6 +21,13 @@ import {
 
 export type PostedTransaction = LedgerTransaction & { entries: LedgerEntry[] };
 
+/**
+ * A caller's open transaction, when a posting has to be atomic with whatever
+ * else that caller is doing — a delivery confirmation and the commission it
+ * earns are one event, and must not be able to half-happen.
+ */
+export type LedgerClient = Prisma.TransactionClient;
+
 /** A balance, read out of the entries rather than out of a stored column. */
 export type AccountBalance = {
   accountId: string;
@@ -53,11 +60,14 @@ export class LedgerService {
    * (code, currency, scope) is the arbiter, and a lost race re-reads the row
    * the winner wrote rather than failing the posting that needed it.
    */
-  async ensureAccount(input: {
-    code: LedgerAccountCode;
-    currency: string;
-    storeId?: string | null;
-  }): Promise<LedgerAccount> {
+  async ensureAccount(
+    input: {
+      code: LedgerAccountCode;
+      currency: string;
+      storeId?: string | null;
+    },
+    client?: LedgerClient,
+  ): Promise<LedgerAccount> {
     const definition = LEDGER_ACCOUNTS[input.code];
     const storeId = input.storeId ?? null;
 
@@ -72,11 +82,17 @@ export class LedgerService {
       );
 
     const currency = input.currency.toUpperCase();
-    const existing = await this.findAccount(definition.code, currency, storeId);
+    const db = client ?? this.prisma;
+    const existing = await this.findAccount(
+      definition.code,
+      currency,
+      storeId,
+      client,
+    );
     if (existing) return existing;
 
     try {
-      return await this.prisma.ledgerAccount.create({
+      return await db.ledgerAccount.create({
         data: {
           code: definition.code,
           kind: definition.kind,
@@ -115,14 +131,28 @@ export class LedgerService {
    * a retried job and a double-clicked button are all the same event, and the
    * caller should be able to treat them that way.
    */
-  async post(request: PostingRequest): Promise<PostedTransaction> {
+  async post(
+    request: PostingRequest,
+    client?: LedgerClient,
+  ): Promise<PostedTransaction> {
     assertBalanced(request.lines);
 
-    const already = await this.findByIdempotencyKey(request.idempotencyKey);
+    const already = await this.findByIdempotencyKey(
+      request.idempotencyKey,
+      client,
+    );
     if (already) return already;
 
+    // Given a caller's transaction, join it rather than opening another:
+    // Prisma has no nested transaction, and a separate one would be able to
+    // commit a posting for an event that then rolled back.
+    const run = client
+      ? (work: (tx: LedgerClient) => Promise<PostedTransaction>) => work(client)
+      : (work: (tx: LedgerClient) => Promise<PostedTransaction>) =>
+          this.prisma.$transaction(work);
+
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      return await run(async (tx) => {
         const transaction = await tx.ledgerTransaction.create({
           data: {
             idempotencyKey: request.idempotencyKey,
@@ -160,6 +190,8 @@ export class LedgerService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === "P2002"
       ) {
+        // Re-read outside the caller's transaction: if they gave us one it is
+        // now aborted, and reading through it would fail again.
         const raced = await this.findByIdempotencyKey(request.idempotencyKey);
         if (raced) return raced;
       }
@@ -177,34 +209,42 @@ export class LedgerService {
    * A transaction can be reversed once; the unique index on `reversesId`
    * enforces that, so a retried reversal returns the existing one.
    */
-  async reverse(input: {
-    transactionId: string;
-    idempotencyKey: string;
-    reason: string;
-    occurredAt?: Date;
-  }): Promise<PostedTransaction> {
-    const original = await this.prisma.ledgerTransaction.findUniqueOrThrow({
+  async reverse(
+    input: {
+      transactionId: string;
+      idempotencyKey: string;
+      reason: string;
+      occurredAt?: Date;
+    },
+    client?: LedgerClient,
+  ): Promise<PostedTransaction> {
+    const original = await (
+      client ?? this.prisma
+    ).ledgerTransaction.findUniqueOrThrow({
       where: { id: input.transactionId },
       include: { entries: true, reversedBy: { include: { entries: true } } },
     });
 
     if (original.reversedBy) return original.reversedBy;
 
-    return this.post({
-      idempotencyKey: input.idempotencyKey,
-      kind: `REVERSAL_${original.kind}`,
-      currency: original.currency,
-      occurredAt: input.occurredAt ?? new Date(),
-      description: input.reason,
-      reversesId: original.id,
-      lines: reverseLines(
-        original.entries.map((entry) => ({
-          accountId: entry.accountId,
-          direction: entry.direction,
-          amountMinor: entry.amountMinor,
-        })),
-      ),
-    });
+    return this.post(
+      {
+        idempotencyKey: input.idempotencyKey,
+        kind: `REVERSAL_${original.kind}`,
+        currency: original.currency,
+        occurredAt: input.occurredAt ?? new Date(),
+        description: input.reason,
+        reversesId: original.id,
+        lines: reverseLines(
+          original.entries.map((entry) => ({
+            accountId: entry.accountId,
+            direction: entry.direction,
+            amountMinor: entry.amountMinor,
+          })),
+        ),
+      },
+      client,
+    );
   }
 
   /**
@@ -285,16 +325,18 @@ export class LedgerService {
     code: string,
     currency: string,
     storeId: string | null,
+    client?: LedgerClient,
   ): Promise<LedgerAccount | null> {
-    return this.prisma.ledgerAccount.findFirst({
+    return (client ?? this.prisma).ledgerAccount.findFirst({
       where: { code, currency, storeId },
     });
   }
 
   private async findByIdempotencyKey(
     idempotencyKey: string,
+    client?: LedgerClient,
   ): Promise<PostedTransaction | null> {
-    return this.prisma.ledgerTransaction.findUnique({
+    return (client ?? this.prisma).ledgerTransaction.findUnique({
       where: { idempotencyKey },
       include: { entries: true },
     });

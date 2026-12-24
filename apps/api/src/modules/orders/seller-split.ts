@@ -1,4 +1,9 @@
 import {
+  assertValidRate,
+  cappedCommission,
+  commissionForLines,
+} from "../commissions/commission-policy";
+import {
   fromMinorUnits,
   toMinorUnits,
 } from "../../infrastructure/providers/minor-units";
@@ -18,7 +23,9 @@ export type SellerShare = {
   deliveryShare: number;
   /** What the buyer is charged for this seller: goods + deliveryShare. */
   amount: number;
-  /** The platform's cut of this seller's goods. */
+  /** How many of this seller's items were bought. */
+  quantity: number;
+  /** The platform's cut: its per-item fee, capped at the goods' value. */
   commission: number;
   /**
    * What the platform keeps out of `amount`.
@@ -31,12 +38,16 @@ export type SellerShare = {
 
 export type SplitInput = {
   currency: string;
-  /** Each line's store and its total cost, as a decimal string. */
-  lines: ReadonlyArray<{ storeId: string; lineTotal: string }>;
+  /** Each line's store, how many were bought, and its total cost. */
+  lines: ReadonlyArray<{
+    storeId: string;
+    quantity: number;
+    lineTotal: string;
+  }>;
   /** The order-level delivery fee, as a decimal string. */
   deliveryFee: string;
-  /** The platform's commission on goods, in basis points. */
-  commissionBps: number;
+  /** The platform's commission per item, in minor units. */
+  commissionPerUnitMinor: number;
 };
 
 /**
@@ -57,15 +68,15 @@ export type SplitInput = {
  * are floored, then the leftover minor units go to the sellers with the
  * largest discarded remainders. That distributes the odd cent instead of
  * dropping it.
+ *
+ * Commission is a flat fee per item, capped at the value of the seller's
+ * goods. The cap is what keeps the second invariant true: without it a basket
+ * of items cheaper than the fee would produce a platform fee larger than the
+ * amount the buyer is charged.
  */
 export function splitAcrossSellers(input: SplitInput): SellerShare[] {
   if (!input.lines.length) throw new Error("Cannot split an empty basket.");
-  if (!Number.isInteger(input.commissionBps) || input.commissionBps < 0)
-    throw new Error(
-      `Commission must be whole basis points: ${input.commissionBps}`,
-    );
-  if (input.commissionBps > 10_000)
-    throw new Error("Commission cannot exceed the whole of a sale.");
+  assertValidRate(input.commissionPerUnitMinor);
 
   const currency = input.currency;
 
@@ -73,14 +84,24 @@ export function splitAcrossSellers(input: SplitInput): SellerShare[] {
   // rather than depending on how a map happens to iterate.
   const order: string[] = [];
   const goodsByStore = new Map<string, number>();
+  const quantityByStore = new Map<string, number>();
   for (const line of input.lines) {
     const minor = toMinorUnits(line.lineTotal, currency);
     if (minor < 0) throw new Error("A line cannot cost a negative amount.");
+    if (!Number.isInteger(line.quantity) || line.quantity < 1)
+      throw new Error(
+        `A line must be for at least one item, got ${line.quantity}`,
+      );
     if (!goodsByStore.has(line.storeId)) {
       goodsByStore.set(line.storeId, 0);
+      quantityByStore.set(line.storeId, 0);
       order.push(line.storeId);
     }
     goodsByStore.set(line.storeId, goodsByStore.get(line.storeId)! + minor);
+    quantityByStore.set(
+      line.storeId,
+      quantityByStore.get(line.storeId)! + line.quantity,
+    );
   }
 
   const goodsTotal = [...goodsByStore.values()].reduce((a, b) => a + b, 0);
@@ -95,12 +116,20 @@ export function splitAcrossSellers(input: SplitInput): SellerShare[] {
 
   const shares: SellerShare[] = order.map((storeId, index) => {
     const goods = goodsByStore.get(storeId)!;
+    const quantity = quantityByStore.get(storeId)!;
     const deliveryShare = deliveryShares[index];
-    // Floored, so rounding favours the seller rather than the platform.
-    const commission = Math.floor((goods * input.commissionBps) / 10_000);
+    // Capped at the goods' value: a flat per-item fee can exceed what a cheap
+    // item sold for, and a seller is never billed more than they earned.
+    const commission = cappedCommission(
+      commissionForLines([
+        { quantity, perUnitMinor: input.commissionPerUnitMinor },
+      ]),
+      goods,
+    );
     return {
       storeId,
       goods,
+      quantity,
       deliveryShare,
       amount: goods + deliveryShare,
       commission,
