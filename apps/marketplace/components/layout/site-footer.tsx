@@ -29,6 +29,14 @@ const COLUMNS = [
     ],
   },
   {
+    heading: "Legal",
+    links: [
+      { href: "/terms", label: "Terms and conditions" },
+      { href: "/privacy", label: "Privacy policy" },
+      { href: "/cookies", label: "Cookie policy" },
+    ],
+  },
+  {
     heading: "Help",
     links: [
       { href: "/help", label: "Help centre" },

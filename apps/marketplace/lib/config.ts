@@ -11,8 +11,26 @@ function readApiUrl(): string {
   return "http://localhost:3001/v1";
 }
 
+/**
+ * The marketplace's own public origin.
+ *
+ * Used for canonical URLs, the sitemap and robots.txt, so it must be the
+ * origin a visitor actually sees. On Vercel, a preview deployment gets its own
+ * hostname; VERCEL_URL carries it, which keeps preview sitemaps pointing at
+ * themselves rather than at production.
+ */
+function readSiteUrl(): string {
+  const explicit = process.env.NEXT_PUBLIC_MARKETPLACE_URL;
+  if (explicit && explicit.length > 0) return explicit.replace(/\/$/, "");
+  const vercel = process.env.NEXT_PUBLIC_VERCEL_URL ?? process.env.VERCEL_URL;
+  if (vercel && vercel.length > 0)
+    return `https://${vercel.replace(/\/$/, "")}`;
+  return "http://localhost:3000";
+}
+
 export const config = {
   apiUrl: readApiUrl(),
+  siteUrl: readSiteUrl(),
   /**
    * When true, API modules fall back to local sample data if the backend is
    * unreachable or has not implemented an endpoint yet. Intended for local

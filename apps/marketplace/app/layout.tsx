@@ -6,9 +6,20 @@ import type { ReactNode } from "react";
 import { SiteFooter } from "../components/layout/site-footer";
 import { SiteHeader } from "../components/layout/site-header";
 import { MobileTabBar } from "../components/layout/mobile-tab-bar";
+import { CookieNotice } from "../components/layout/cookie-notice";
 import { Providers } from "./providers";
+import { config } from "../lib/config";
 
 export const metadata: Metadata = {
+  /**
+   * Resolves every relative URL in this file and in each page's own metadata.
+   * Without it Next warns at build and resolves them against localhost, so a
+   * shared link renders a preview card with a broken image -- which is how
+   * growth through sellers pasting their shop link into Instagram and
+   * WhatsApp quietly fails.
+   */
+  metadataBase: new URL(config.siteUrl),
+  alternates: { canonical: "/" },
   title: {
     default: "Trinklin | Discover independent shops",
     template: "%s · Trinklin",
@@ -31,7 +42,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "https://trinklin.com/trinklin/web/share.png",
+        url: "/trinklin/web/share.png",
         alt: "Trinklin — Finds worth sharing.",
       },
     ],
@@ -69,6 +80,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <SiteFooter />
           </div>
           <MobileTabBar />
+          <CookieNotice />
         </Providers>
       </body>
     </html>
