@@ -45,10 +45,26 @@ export class PaymentsService {
    * The amount comes from the order row, never from the request. A caller can
    * say which order to pay for; it cannot say what that order costs.
    */
+  /**
+   * Starts payment for an order, as one charge per seller.
+   *
+   * A destination charge carries exactly one destination, so a basket
+   * spanning two sellers is two charges. Each is created against its own
+   * `Payment` row and its own idempotency key, so replaying checkout returns
+   * the same intents rather than charging the buyer again.
+   *
+   * Amounts come from the `Payment` rows written when the order was placed.
+   * Nothing here recomputes a price, and nothing takes one from the caller.
+   */
   async startPayment(userId: string, orderId: string) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: { payments: { orderBy: { createdAt: "desc" }, take: 1 } },
+      include: {
+        payments: {
+          orderBy: { createdAt: "asc" },
+          include: { sellerOrder: { select: { storeId: true } } },
+        },
+      },
     });
 
     if (!order || order.customerId !== userId)
@@ -59,56 +75,110 @@ export class PaymentsService {
     if (order.status === OrderStatus.CANCELLED)
       throw new BadRequestException("This order was cancelled.");
 
-    const payment = order.payments[0];
-    if (!payment) throw new BadRequestException("This order has no payment.");
-    if (payment.status === PaymentStatus.PAID)
-      throw new ConflictException("This order is already paid.");
+    if (!order.payments.length)
+      throw new BadRequestException("This order has no payment.");
+
     if (order.paymentMethod === "COD")
       throw new BadRequestException(
         "Cash on delivery orders are not paid online.",
       );
 
+    const outstanding = order.payments.filter(
+      (payment) => payment.status !== PaymentStatus.PAID,
+    );
+    if (!outstanding.length)
+      throw new ConflictException("This order is already paid.");
+
     const provider = this.selectProvider(order.currency);
 
-    let intent;
-    try {
-      intent = await provider.createIntent({
-        orderId: order.id,
-        money: { amount: order.total.toFixed(2), currency: order.currency },
-        buyerCountry: buyerCountry(),
-        method: "CARD",
-      });
-    } catch (error) {
-      throw this.asHttp(error);
-    }
+    // SellerOrder carries only a store id, so the stores are read here in one
+    // query rather than one per charge.
+    const storeIds = outstanding
+      .map((payment) => payment.sellerOrder?.storeId)
+      .filter((id): id is string => Boolean(id));
+    const stores = storeIds.length
+      ? await this.prisma.store.findMany({
+          where: { id: { in: storeIds } },
+          select: {
+            id: true,
+            name: true,
+            stripeAccountId: true,
+            stripeTransfersActive: true,
+          },
+        })
+      : [];
+    const storeById = new Map(stores.map((store) => [store.id, store]));
 
-    // Stripe returns the same intent when a checkout is replayed, so the
-    // attempt is already recorded and a second row would only duplicate it.
-    // Two simultaneous replays could still race past this check; the cost is a
-    // duplicate audit row, never a duplicate charge.
-    const recorded = await this.prisma.paymentTransaction.findFirst({
-      where: {
-        paymentId: payment.id,
-        providerReference: intent.providerReference,
-      },
-      select: { id: true },
-    });
+    const charges = [];
+    for (const payment of outstanding) {
+      const storeId = payment.sellerOrder?.storeId;
+      const store = storeId ? (storeById.get(storeId) ?? null) : null;
 
-    if (!recorded)
-      await this.prisma.paymentTransaction.create({
-        data: {
+      // Route to the seller's connected account only when the provider will
+      // actually move money to it. An account that exists but cannot receive
+      // transfers is not a destination; charging to it would leave the funds
+      // stranded, so the charge stays on the platform balance and settlement
+      // handles that seller as it does today.
+      const destination =
+        store?.stripeAccountId && store.stripeTransfersActive
+          ? {
+              accountId: store.stripeAccountId,
+              applicationFee: payment.platformFee.toFixed(2),
+            }
+          : undefined;
+
+      let intent;
+      try {
+        intent = await provider.createIntent({
+          orderId: order.id,
+          money: {
+            amount: payment.amount.toFixed(2),
+            currency: order.currency,
+          },
+          buyerCountry: buyerCountry(),
+          method: "CARD",
+          // Scoped to this payment, so the sellers' charges never share a key.
+          attemptKey: payment.id,
+          ...(destination ? { destination } : {}),
+        });
+      } catch (error) {
+        throw this.asHttp(error);
+      }
+
+      // The provider returns the same intent when a checkout is replayed, so
+      // the attempt is already recorded and a second row would only duplicate
+      // it. Two simultaneous replays could still race past this check; the
+      // cost is a duplicate audit row, never a duplicate charge.
+      const recorded = await this.prisma.paymentTransaction.findFirst({
+        where: {
           paymentId: payment.id,
           providerReference: intent.providerReference,
-          status: intent.status,
         },
+        select: { id: true },
       });
 
-    return {
-      orderId: order.id,
-      reference: intent.providerReference,
-      status: intent.status,
-      clientAction: intent.clientAction,
-    };
+      if (!recorded)
+        await this.prisma.paymentTransaction.create({
+          data: {
+            paymentId: payment.id,
+            providerReference: intent.providerReference,
+            status: intent.status,
+          },
+        });
+
+      charges.push({
+        paymentId: payment.id,
+        storeId: store?.id ?? null,
+        storeName: store?.name ?? null,
+        amount: payment.amount.toFixed(2),
+        currency: order.currency,
+        reference: intent.providerReference,
+        status: intent.status,
+        clientAction: intent.clientAction,
+      });
+    }
+
+    return { orderId: order.id, charges };
   }
 
   /**

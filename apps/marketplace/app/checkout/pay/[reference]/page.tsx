@@ -1,6 +1,6 @@
 "use client";
 
-import type { Money } from "@marketplace/types";
+import type { Charge } from "../../../../lib/api/payments";
 import { Button, Card, EmptyState, Spinner } from "@marketplace/ui";
 import {
   Elements,
@@ -45,10 +45,19 @@ function getStripe(): Promise<Stripe | null> | null {
 
 type Stage =
   | { name: "loading" }
-  | { name: "ready"; clientSecret: string; total: Money }
+  /**
+   * Paying one seller at a time.
+   *
+   * `index` is which charge the buyer is on. Sellers are confirmed in
+   * sequence rather than all at once: each charge needs its own client secret
+   * and therefore its own Elements instance, and asking someone to fill in
+   * two card forms side by side invites paying the wrong one.
+   */
+  | { name: "ready"; charges: Charge[]; index: number }
   | { name: "confirming" }
   | { name: "settled"; status: string }
-  | { name: "failed"; message: string };
+  /** `paidSoFar` is how many sellers were already charged when this failed. */
+  | { name: "failed"; message: string; paidSoFar?: number };
 
 export default function PayPage() {
   const params = useParams<{ reference: string }>();
@@ -70,7 +79,20 @@ export default function PayPage() {
         const intent = await paymentsApi.startPayment(order.id);
         if (cancelled) return;
 
-        if (intent.clientAction.kind !== "CONFIRM") {
+        if (!intent.charges.length) {
+          setStage({
+            name: "failed",
+            message:
+              "There is nothing left to pay on this order. Nothing has been charged.",
+          });
+          return;
+        }
+
+        if (
+          intent.charges.some(
+            (charge) => charge.clientAction.kind !== "CONFIRM",
+          )
+        ) {
           // A provider that wants a redirect, or nothing at all, is not
           // something this page knows how to drive. Say so rather than
           // showing an empty card form.
@@ -82,11 +104,7 @@ export default function PayPage() {
           return;
         }
 
-        setStage({
-          name: "ready",
-          clientSecret: intent.clientAction.clientSecret,
-          total: order.totals.total,
-        });
+        setStage({ name: "ready", charges: intent.charges, index: 0 });
       } catch (error) {
         if (cancelled) return;
         setStage({
@@ -138,7 +156,15 @@ export default function PayPage() {
         <EmptyState
           icon={<AlertTriangle className="h-5 w-5" aria-hidden="true" />}
           title="We couldn't take this payment"
-          description={stage.message}
+          description={
+            stage.paidSoFar
+              ? `${stage.message} ${
+                  stage.paidSoFar === 1
+                    ? "One seller's part of this order was already paid"
+                    : `${stage.paidSoFar} sellers' parts of this order were already paid`
+                }, and is not affected. Your order page shows what is still owed.`
+              : stage.message
+          }
           action={
             <Button asChild variant="outline">
               <Link href={`/account/orders/${reference}`}>View your order</Link>
@@ -182,23 +208,60 @@ export default function PayPage() {
       </Shell>
     );
 
+  const charge = stage.charges[stage.index];
+  // Both guarded rather than asserted: an index past the end, or a provider
+  // that changed its mind about how to confirm, should show nothing rather
+  // than crash a page the buyer is mid-payment on.
+  if (!charge) return null;
+  const action = charge.clientAction;
+  if (action.kind !== "CONFIRM") return null;
+
   return (
     <Shell>
+      {stage.charges.length > 1 ? (
+        <p className="mb-4 text-sm text-muted-foreground">
+          Payment {stage.index + 1} of {stage.charges.length}
+          {charge.storeName ? ` — ${charge.storeName}` : ""}
+        </p>
+      ) : null}
       <Elements
+        // Remounts for each seller: an Elements instance is bound to the one
+        // client secret it was created with.
+        key={charge.paymentId}
         stripe={stripe}
         options={{
-          clientSecret: stage.clientSecret,
+          clientSecret: action.clientSecret,
           appearance: { theme: "stripe" },
         }}
       >
         <CardForm
           reference={reference}
-          total={formatMoney(stage.total)}
+          total={formatCharge(charge.amount, charge.currency)}
+          isLast={stage.index === stage.charges.length - 1}
+          onPaid={() => {
+            if (stage.index < stage.charges.length - 1) {
+              setStage({ ...stage, index: stage.index + 1 });
+              return false;
+            }
+            return true;
+          }}
+          paidSoFar={stage.index}
           onStage={setStage}
         />
       </Elements>
     </Shell>
   );
+}
+
+/**
+ * Formats one charge's amount.
+ *
+ * The server sends the currency as a plain string because it reads it from
+ * the order; `formatMoney` wants the narrower union the rest of the app uses,
+ * so the conversion happens here, once.
+ */
+function formatCharge(amount: string, currency: string): string {
+  return formatMoney({ amount, currency } as Parameters<typeof formatMoney>[0]);
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -215,10 +278,19 @@ function Shell({ children }: { children: React.ReactNode }) {
 function CardForm({
   reference,
   total,
+  isLast,
+  paidSoFar,
+  onPaid,
   onStage,
 }: {
   reference: string;
   total: string;
+  /** True when this is the last seller still owed money on the order. */
+  isLast: boolean;
+  /** How many sellers were charged before this one, for honest error copy. */
+  paidSoFar: number;
+  /** Advances to the next seller; returns true when this was the last. */
+  onPaid: () => boolean;
   onStage: (stage: Stage) => void;
 }) {
   const stripe = useStripe();
@@ -246,17 +318,34 @@ function CardForm({
     });
 
     if (result.error) {
-      // Stripe's messages are customer-facing for card errors.
-      setError(
+      // Stripe's messages are customer-facing for card errors. Never claim
+      // "nothing has been taken" once an earlier seller was charged — that
+      // money is real and the buyer is owed the truth about it.
+      const message =
         result.error.message ??
-          "Your card could not be charged. Nothing has been taken.",
-      );
+        (paidSoFar > 0
+          ? "This part of your order could not be charged."
+          : "Your card could not be charged. Nothing has been taken.");
+      if (paidSoFar > 0) {
+        onStage({ name: "failed", message, paidSoFar });
+        return;
+      }
+      setError(message);
       setSubmitting(false);
       return;
     }
 
-    // The card is accepted. That is not the same as this platform being paid,
-    // so ask our own server and show whatever it says.
+    // This seller's charge went through. If others are still owed, move on to
+    // them rather than telling the buyer the order is paid.
+    if (!onPaid()) {
+      setSubmitting(false);
+      setError(null);
+      return;
+    }
+
+    // Every seller is charged. The card being accepted is still not the same
+    // as this platform being paid, so ask our own server and show whatever it
+    // says.
     onStage({ name: "confirming" });
     clear();
 
@@ -294,7 +383,11 @@ function CardForm({
         className="mt-6 w-full"
         disabled={!stripe || submitting}
       >
-        {submitting ? "Working…" : `Pay ${total}`}
+        {submitting
+          ? "Working…"
+          : isLast
+            ? `Pay ${total}`
+            : `Pay ${total} and continue`}
       </Button>
 
       <p className="mt-4 text-center text-xs text-muted-foreground">

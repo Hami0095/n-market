@@ -28,6 +28,24 @@ import { fromMinorUnits, toMinorUnits } from "./stripe-money";
  * This provider is the merchant of record. The platform's name appears on the
  * buyer's statement, and disputes are debited from the platform's balance.
  */
+/**
+ * Converts the platform's fee to minor units, refusing an impossible one.
+ *
+ * Stripe rejects a fee above the charge, but it would also accept a fee equal
+ * to it, which would transfer a seller nothing. Both are caught here rather
+ * than at Stripe, so the failure names the arithmetic that produced it.
+ */
+function applicationFee(fee: string, currency: string, charge: number): number {
+  const minor = toMinorUnits(fee, currency);
+  if (minor < 0)
+    throw new PaymentProviderError(`Platform fee cannot be negative: ${fee}`);
+  if (minor > charge)
+    throw new PaymentProviderError(
+      `Platform fee ${minor} exceeds the ${charge} being charged`,
+    );
+  return minor;
+}
+
 export class StripePaymentProvider implements PaymentProvider {
   readonly name = "stripe";
 
@@ -84,19 +102,37 @@ export class StripePaymentProvider implements PaymentProvider {
   async createIntent(
     request: PaymentIntentRequest,
   ): Promise<PaymentIntentResult> {
-    const { money, orderId } = request;
+    const { money, orderId, destination } = request;
+    const amount = toMinorUnits(money.amount, money.currency);
     try {
       const intent = await this.stripe.paymentIntents.create(
         {
-          amount: toMinorUnits(money.amount, money.currency),
+          amount,
           currency: money.currency.toLowerCase(),
-          // No transfer_data: funds stay on the platform balance until
-          // settlements transfer each seller's share.
+          // A destination charge: the platform is the merchant of record and
+          // Stripe moves the balance to the seller on success. Exactly one
+          // destination, which is why an order with several sellers is
+          // several charges rather than one with several destinations.
+          //
+          // `on_behalf_of` is deliberately not set. It would make the
+          // connected account the merchant of record for settlement and
+          // pricing, which is the opposite of the arrangement here.
+          ...(destination
+            ? {
+                transfer_data: { destination: destination.accountId },
+                application_fee_amount: applicationFee(
+                  destination.applicationFee,
+                  money.currency,
+                  amount,
+                ),
+              }
+            : {}),
           automatic_payment_methods: { enabled: true },
-          metadata: { orderId },
+          metadata: { orderId, attempt: request.attemptKey },
         },
-        // Replaying a checkout must not charge a buyer twice.
-        { idempotencyKey: `order-${orderId}` },
+        // Replaying a checkout must not charge a buyer twice. Keyed by the
+        // attempt, not the order, because one order can be several charges.
+        { idempotencyKey: `attempt-${request.attemptKey}` },
       );
 
       if (!intent.client_secret)

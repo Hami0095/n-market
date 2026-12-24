@@ -21,12 +21,30 @@ export type ClientAction =
    */
   | { kind: "CONFIRM"; clientSecret: string };
 
-export type PaymentIntent = {
-  orderId: string;
+/**
+ * One seller's charge on an order.
+ *
+ * An order spanning several sellers is several charges, because a destination
+ * charge carries exactly one destination. Each is confirmed on its own.
+ */
+export type Charge = {
+  paymentId: string;
+  storeId: string | null;
+  /** Shown to the buyer so they know whose part they are paying. */
+  storeName: string | null;
+  /** A decimal string; the server decided it, not this app. */
+  amount: string;
+  currency: string;
   /** The provider's reference for this attempt. */
   reference: string;
   status: "PENDING";
   clientAction: ClientAction;
+};
+
+export type PaymentIntent = {
+  orderId: string;
+  /** One per seller still owed money, in a stable order. */
+  charges: Charge[];
 };
 
 /**

@@ -45,6 +45,23 @@ function provider(overrides: Partial<PaymentProvider> = {}): PaymentProvider {
   };
 }
 
+/**
+ * One seller's charge on an order.
+ *
+ * Payment is per seller order now, so the default basket is a single seller
+ * whose share is the whole order.
+ */
+function payment(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "payment-1",
+    status: PaymentStatus.PENDING,
+    amount: decimal("1200.00"),
+    platformFee: decimal("0.00"),
+    sellerOrder: { storeId: "store-1" },
+    ...overrides,
+  };
+}
+
 function order(overrides: Record<string, unknown> = {}) {
   return {
     id: "order-1",
@@ -54,7 +71,18 @@ function order(overrides: Record<string, unknown> = {}) {
     city: "Karachi",
     paymentMethod: "CARD",
     total: decimal("1200.00"),
-    payments: [{ id: "payment-1", status: PaymentStatus.PENDING }],
+    payments: [payment()],
+    ...overrides,
+  };
+}
+
+/** A store that Stripe will actually move money to. */
+function payableStore(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "store-1",
+    name: "Khussa House",
+    stripeAccountId: "acct_seller_1",
+    stripeTransfersActive: true,
     ...overrides,
   };
 }
@@ -68,6 +96,9 @@ function prismaDouble(overrides: Record<string, unknown> = {}) {
   return {
     double: {
       order: { findUnique: jest.fn().mockResolvedValue(order()) },
+      // No store is payable unless a case says so, so the default charge
+      // stays on the platform balance exactly as it did before Connect.
+      store: { findMany: jest.fn().mockResolvedValue([]) },
       paymentTransaction: {
         create: jest.fn(),
         // Two different lookups share this model. startPayment asks whether
@@ -137,6 +168,199 @@ describe("startPayment", () => {
     await build(double).startPayment("user-1", "order-1");
 
     expect(double.paymentTransaction.create).not.toHaveBeenCalled();
+  });
+
+  it("creates one charge per seller, each for that seller's own share", async () => {
+    const { double } = prismaDouble({
+      order: {
+        findUnique: jest.fn().mockResolvedValue(
+          order({
+            payments: [
+              payment({
+                id: "payment-a",
+                amount: decimal("900.00"),
+                sellerOrder: { storeId: "store-a" },
+              }),
+              payment({
+                id: "payment-b",
+                amount: decimal("300.00"),
+                sellerOrder: { storeId: "store-b" },
+              }),
+            ],
+          }),
+        ),
+      },
+      store: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    const stripe = provider();
+    stripe.createIntent = jest
+      .fn()
+      .mockResolvedValueOnce({
+        providerReference: "pi_a",
+        status: "PENDING",
+        clientAction: { kind: "CONFIRM", clientSecret: "cs_a" },
+      })
+      .mockResolvedValueOnce({
+        providerReference: "pi_b",
+        status: "PENDING",
+        clientAction: { kind: "CONFIRM", clientSecret: "cs_b" },
+      });
+
+    const result = await build(double, [stripe]).startPayment(
+      "user-1",
+      "order-1",
+    );
+
+    expect(stripe.createIntent).toHaveBeenCalledTimes(2);
+    expect(result.charges.map((c) => c.amount)).toEqual(["900.00", "300.00"]);
+    expect(result.charges.map((c) => c.reference)).toEqual(["pi_a", "pi_b"]);
+  });
+
+  it("keys each seller's charge separately, so two charges cannot collide", async () => {
+    const { double } = prismaDouble({
+      order: {
+        findUnique: jest.fn().mockResolvedValue(
+          order({
+            payments: [
+              payment({ id: "payment-a", sellerOrder: { storeId: "store-a" } }),
+              payment({ id: "payment-b", sellerOrder: { storeId: "store-b" } }),
+            ],
+          }),
+        ),
+      },
+      store: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    const stripe = provider();
+
+    await build(double, [stripe]).startPayment("user-1", "order-1");
+
+    const keys = (stripe.createIntent as jest.Mock).mock.calls.map(
+      ([request]) => request.attemptKey,
+    );
+    // Sharing a key would make the second charge return the first intent, and
+    // one seller would be paid twice while the other was never charged.
+    expect(new Set(keys).size).toBe(2);
+    expect(keys).toEqual(["payment-a", "payment-b"]);
+  });
+
+  it("routes the charge to a seller Stripe will actually pay", async () => {
+    const { double } = prismaDouble({
+      store: { findMany: jest.fn().mockResolvedValue([payableStore()]) },
+    });
+    const stripe = provider();
+
+    await build(double, [stripe]).startPayment("user-1", "order-1");
+
+    expect(stripe.createIntent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destination: {
+          accountId: "acct_seller_1",
+          applicationFee: "0.00",
+        },
+      }),
+    );
+  });
+
+  it("passes the fee recorded on the payment, not one recomputed now", async () => {
+    const { double } = prismaDouble({
+      order: {
+        findUnique: jest.fn().mockResolvedValue(
+          order({
+            payments: [payment({ platformFee: decimal("75.50") })],
+          }),
+        ),
+      },
+      store: { findMany: jest.fn().mockResolvedValue([payableStore()]) },
+    });
+    const stripe = provider();
+
+    await build(double, [stripe]).startPayment("user-1", "order-1");
+
+    expect(stripe.createIntent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destination: expect.objectContaining({ applicationFee: "75.50" }),
+      }),
+    );
+  });
+
+  it("does not route to an account that cannot receive transfers yet", async () => {
+    const { double } = prismaDouble({
+      store: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([payableStore({ stripeTransfersActive: false })]),
+      },
+    });
+    const stripe = provider();
+
+    await build(double, [stripe]).startPayment("user-1", "order-1");
+
+    // An account that exists but cannot be transferred to is not a
+    // destination; the charge stays on the platform balance instead of
+    // stranding the funds.
+    const [request] = (stripe.createIntent as jest.Mock).mock.calls[0];
+    expect(request.destination).toBeUndefined();
+  });
+
+  it("does not route to a seller with no connected account", async () => {
+    const { double } = prismaDouble({
+      store: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([payableStore({ stripeAccountId: null })]),
+      },
+    });
+    const stripe = provider();
+
+    await build(double, [stripe]).startPayment("user-1", "order-1");
+
+    const [request] = (stripe.createIntent as jest.Mock).mock.calls[0];
+    expect(request.destination).toBeUndefined();
+  });
+
+  it("charges only what is still outstanding when one seller is already paid", async () => {
+    const { double } = prismaDouble({
+      order: {
+        findUnique: jest.fn().mockResolvedValue(
+          order({
+            payments: [
+              payment({ id: "payment-a", status: PaymentStatus.PAID }),
+              payment({ id: "payment-b", sellerOrder: { storeId: "store-b" } }),
+            ],
+          }),
+        ),
+      },
+      store: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    const stripe = provider();
+
+    const result = await build(double, [stripe]).startPayment(
+      "user-1",
+      "order-1",
+    );
+
+    expect(stripe.createIntent).toHaveBeenCalledTimes(1);
+    expect(result.charges).toHaveLength(1);
+    expect(result.charges[0].paymentId).toBe("payment-b");
+  });
+
+  it("refuses an order whose every charge is already paid", async () => {
+    const { double } = prismaDouble({
+      order: {
+        findUnique: jest.fn().mockResolvedValue(
+          order({
+            payments: [
+              payment({ id: "payment-a", status: PaymentStatus.PAID }),
+              payment({ id: "payment-b", status: PaymentStatus.PAID }),
+            ],
+          }),
+        ),
+      },
+    });
+
+    await expect(
+      build(double).startPayment("user-1", "order-1"),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it("will not pay an order belonging to someone else", async () => {

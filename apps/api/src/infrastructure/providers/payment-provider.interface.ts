@@ -46,12 +46,41 @@ export type PaymentCapabilities = {
   readonly localAcquiring: boolean;
 };
 
+/**
+ * Where a charge's funds go, when they go somewhere other than the platform.
+ *
+ * Both figures are computed on the server from what the order records. Neither
+ * is ever taken from a request: a client that could name the destination could
+ * redirect a seller's earnings, and a client that could name the fee could set
+ * it to zero.
+ */
+export type ChargeDestination = {
+  /** The connected account receiving this charge, as the provider ids it. */
+  accountId: string;
+  /** What the platform keeps out of the charge, as a decimal string. */
+  applicationFee: string;
+};
+
 export type PaymentIntentRequest = {
   orderId: string;
   money: Money;
   /** Where the buyer is, which decides whether this provider may be used. */
   buyerCountry: CountryCode;
   method: PaymentMethodKind;
+  /**
+   * Distinguishes this charge from the others on the same order.
+   *
+   * An order spanning several sellers is several charges, so the idempotency
+   * key cannot be the order alone or they would collide and the buyer would be
+   * charged once for a basket they ordered twice over.
+   */
+  attemptKey: string;
+  /**
+   * Set to route the charge to a connected account. Absent means the funds
+   * stay on the platform balance, which is how a seller without a usable
+   * connected account is still sold for.
+   */
+  destination?: ChargeDestination;
 };
 
 export type PaymentIntentResult = {
