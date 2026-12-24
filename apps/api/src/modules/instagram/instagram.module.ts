@@ -1,8 +1,7 @@
 import { Module } from "@nestjs/common";
 import { SecretCipherService } from "../../common/crypto/secret-cipher.service";
-import { IMAGE_STORAGE_PROVIDER } from "../../infrastructure/providers/image-storage.interface";
 import { INSTAGRAM_PROVIDER } from "../../infrastructure/providers/instagram-provider.interface";
-import { LocalImageStorageProvider } from "../../infrastructure/providers/local-image-storage";
+import { imageStorageProvider } from "../../infrastructure/providers/image-storage.provider";
 import { MetaGraphInstagramProvider } from "../../infrastructure/providers/meta-graph-instagram.provider";
 import { UnconfiguredInstagramProvider } from "../../infrastructure/providers/unconfigured-instagram.provider";
 import { AuthModule } from "../auth/auth.module";
@@ -17,10 +16,7 @@ import { InstagramService } from "./instagram.service";
   providers: [
     InstagramService,
     SecretCipherService,
-    {
-      provide: IMAGE_STORAGE_PROVIDER,
-      useClass: LocalImageStorageProvider,
-    },
+    imageStorageProvider,
     {
       /**
        * Which Instagram implementation runs.
