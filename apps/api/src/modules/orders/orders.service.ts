@@ -160,7 +160,7 @@ export class OrdersService {
     // order and its payments cannot disagree about what the platform earned.
     const platformFee = Number(
       asDecimal(
-        shares.reduce((sum, share) => sum + share.applicationFee, 0),
+        shares.reduce((sum, share) => sum + share.platformFee, 0),
         ORDER_CURRENCY,
       ),
     );
@@ -231,7 +231,7 @@ export class OrdersService {
           orderId: order.id,
           sellerOrderId: sellerOrderByStore.get(share.storeId)!,
           amount: asDecimal(share.amount, ORDER_CURRENCY),
-          platformFee: asDecimal(share.applicationFee, ORDER_CURRENCY),
+          platformFee: asDecimal(share.platformFee, ORDER_CURRENCY),
           provider,
           status: PaymentStatus.PENDING,
         })),

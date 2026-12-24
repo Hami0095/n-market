@@ -147,113 +147,37 @@ rules govern it.
 Local acquiring wins over cross-border acceptance when both reach a market:
 cross-border authorises materially worse and carries FX on every transaction.
 
-### Stripe's reach, as of 2026-12-22
+### No provider is approved for this corridor
 
-`StripeConnectPayoutProvider` declares real capabilities while reporting
-`configured: false`, in the same spirit as `UnconfiguredInstagramProvider`:
-there is deliberately no implementation that reports a successful payout,
-because a seller acting on a fake payout is a seller chasing money that was
-never sent. Its capabilities are real even though its calls are not, so the
-router can answer "can we pay a seller in Karachi?" before any Stripe API code
-exists.
+There is deliberately no payment provider configured. The platform is
+registered in Sweden and its sellers are in Pakistan, and that pairing defeats
+every arrangement tried so far:
 
-What the capabilities encode, verified against Stripe's documentation:
+- **Stripe Connect cannot reach Pakistani sellers.** Connect cross-border
+  payouts require both the platform and the seller inside one set of the US,
+  UK, EEA, Switzerland, Canada, Singapore and Australia. Pakistan, India and
+  Bangladesh are outside it, and no configuration changes that.
+- **Global Payouts does reach Pakistan**, by wire only, but sending is
+  generally available from GB and US senders and is in private preview for
+  EEA senders — which is what a Swedish platform is.
 
-- **Connect cross-border payouts require both ends in one set** of the US, UK,
-  EEA, Switzerland, Canada, Singapore and Australia. India, Pakistan and
-  Bangladesh are not in it.
-- **Global Payouts does reach all three**, but sending is generally available
-  from GB and US only and is in private preview for EEA senders. Those
-  destinations are therefore marked `requiresAccessRequest`, and the router
-  will not select them until the request is granted.
-- **Pakistan is wire only.** PKR has no local bank method, and the destination
-  additionally requires an ID and a non-PO-box address.
+A Stripe integration was built against this and withdrawn: connected accounts
+could be created, destination charges could be routed, and none of it could
+pay a seller in Karachi. The code is gone rather than left dormant, because a
+disabled integration invites someone to re-enable it without rediscovering why
+it was disabled.
 
-### Connected accounts (Accounts v2)
+What replaces it is a seller ledger. Money owed to and by each seller is
+tracked in double-entry form, commission is earned on delivery, and sellers
+are settled weekly. Cash on delivery works without any provider at all: the
+seller collects the cash and owes the platform its commission. An approved
+provider plugs into that ledger when one exists; it does not dictate its
+shape.
 
-`ConnectAccountProvider` is a third boundary, separate from both of the above.
-It covers account lifecycle only — create, onboard, and answer whether a seller
-may yet be paid. It is not a payout interface: under destination charges this
-server never initiates the transfer, Stripe moves funds to the connected
-account on payment success.
-
-`StripeConnectAccountProvider` creates accounts on the **Accounts v2** API with
-one fixed configuration, agreed with Stripe before any code was written:
-
-| Field                                        | Value            | Why it cannot be revisited                                            |
-| -------------------------------------------- | ---------------- | --------------------------------------------------------------------- |
-| `dashboard`                                  | `express`        | Permanent per account.                                                |
-| `defaults.responsibilities.fees_collector`   | `application`    | Cannot be changed after creation.                                     |
-| `defaults.responsibilities.losses_collector` | `application`    | Cannot be changed after creation.                                     |
-| `configuration`                              | `recipient` only | No `merchant` configuration, so a seller cannot charge buyers itself. |
-
-The platform is therefore the merchant of record for every sale, pays the
-Stripe fees, and absorbs disputes and refunds in the first instance. An Express
-seller can see neither, which is why dispute and refund recovery must be
-webhook-driven here rather than left to the seller.
-
-**Readiness has exactly one definition.** A seller is payable when
-
-```
-configuration.recipient.capabilities.stripe_balance.stripe_transfers.status === "active"
-```
-
-and at no other time. `charges_enabled` is not consulted: an account can be
-able to take its own charges and still refuse a transfer from this platform,
-and the two look identical from outside until a sale has already happened.
-A missing or unrecognised capability reads as _not_ payable — a missing field
-is a reason to wait for the webhook that confirms readiness, not to assume it.
-`Store.stripeTransfersActive` caches this one value and is refreshed from
-account webhooks; checkout reads the cache rather than calling Stripe per
-order.
-
-**An account id is never accepted from a client.** It is written only from
-Stripe's create response, and `stores.stripeAccountId` carries a unique index,
-because two stores sharing an account would route one seller's money to
-another. The frontend receives only an Account Session client secret.
-
-**Sellers outside Connect's reach cannot be registered at all.**
-`STRIPE_CONNECT_SELLER_COUNTRIES` declares who can be, and the provider refuses
-anything else before calling Stripe. Pakistan is deliberately absent: it is
-outside the cross-border set above, so no configuration of this provider
-reaches it, and PK sellers continue to be paid outside Stripe.
-
-### The Stripe implementation
-
-`StripePaymentProvider` collects; `StripeConnectPayoutProvider` disburses. Both
-are real calls against the Stripe SDK, pinned to one API version so an
-account's default cannot change response shapes underneath them.
-
-- **Separate charges and transfers.** The PaymentIntent is created on the
-  platform account with no `transfer_data`, because a cart spans several stores
-  and neither direct nor destination charges can split one payment across them.
-  It also lets the platform hold funds until a seller order is fulfilled, which
-  destination charges cannot do. Transfers to sellers are a separate step owned
-  by settlements.
-- **The platform is merchant of record.** Its name is on the buyer's statement
-  and disputes debit its balance, which is why connected accounts are created
-  with platform-owned fees and losses and no Stripe dashboard.
-- **Both secrets or nothing.** The provider reports `configured: false` without
-  a webhook signing secret as well as without a key: a key alone can take money
-  it cannot then confirm, so every webhook would be refused and no order would
-  settle.
-- **Idempotency keys are derived from our own identifiers** — the order, the
-  refund, the settlement — so a replayed checkout cannot charge a buyer twice
-  and a retried settlement cannot pay a seller twice.
-- **`succeeded` is the only status that means paid.** `requires_capture` is
-  authorised but uncollected; treating it as paid dispatches goods against
-  money the platform has not taken.
-- **Amounts convert through string arithmetic.** `Number("0.29") * 100` is
-  28.999999999999996, and a cent of silent drift per order only surfaces when a
-  settlement fails to reconcile months later. Zero-decimal currencies are held
-  in a list, because sending minor units for one of those overcharges a
-  hundredfold.
-
-Webhook verification needs the exact bytes Stripe signed, so the route hands
-the raw body to `verifyWebhook`; a parsed and re-serialised object will not
-verify. `main.ts` boots with `rawBody: true` for exactly this reason, and the
-route refuses outright if the raw body is missing rather than trusting a body
-it cannot authenticate.
+`PaymentProvider` and `PayoutProvider` remain as boundaries, with no
+implementation registered. `ProviderMarketRouter` therefore refuses every
+market by name, which is the honest answer: this platform cannot yet collect
+online or disburse, and an unconfigured provider is never selected.
 
 ### Paying for an order
 

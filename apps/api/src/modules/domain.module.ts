@@ -28,7 +28,6 @@ import { OnboardingModule } from "./onboarding/onboarding.module";
 import { ContentModule } from "./content/content.module";
 import { FollowsModule } from "./follows/follows.module";
 import { CreatorsModule } from "./creators/creators.module";
-import { ConnectModule } from "./connect/connect.module";
 
 const modules = [
   AuthModule,
@@ -60,7 +59,6 @@ const modules = [
   ContentModule,
   FollowsModule,
   CreatorsModule,
-  ConnectModule,
 ];
 
 @Module({ imports: modules, exports: modules })

@@ -1,7 +1,7 @@
 import {
   fromMinorUnits,
   toMinorUnits,
-} from "../../infrastructure/providers/stripe-money";
+} from "../../infrastructure/providers/minor-units";
 
 /**
  * One seller's share of a basket, in the currency's minor units.
@@ -26,7 +26,7 @@ export type SellerShare = {
    * Commission plus the delivery it allocated, because delivery was never the
    * seller's to earn. The seller nets `goods - commission`.
    */
-  applicationFee: number;
+  platformFee: number;
 };
 
 export type SplitInput = {
@@ -45,13 +45,13 @@ export type SplitInput = {
  * Two invariants, both asserted rather than assumed:
  *
  *   sum(amount)         === goods total + delivery fee
- *   applicationFee      <= amount, for every seller
+ *   platformFee      <= amount, for every seller
  *
  * The first matters because the buyer is charged the sum of these and the
  * order says what it costs; a rounding gap means either the buyer is
  * overcharged or the platform collects less than the order records. The
- * second matters because Stripe rejects an application fee larger than the
- * charge, and a seller must never be transferred a negative amount.
+ * second matters because a platform fee larger than the charge would leave a
+ * seller owed a negative amount.
  *
  * Delivery is allocated by the largest-remainder method: proportional shares
  * are floored, then the leftover minor units go to the sellers with the
@@ -104,7 +104,7 @@ export function splitAcrossSellers(input: SplitInput): SellerShare[] {
       deliveryShare,
       amount: goods + deliveryShare,
       commission,
-      applicationFee: commission + deliveryShare,
+      platformFee: commission + deliveryShare,
     };
   });
 
@@ -114,9 +114,9 @@ export function splitAcrossSellers(input: SplitInput): SellerShare[] {
       `Split does not add up: charging ${charged} for an order of ${goodsTotal + delivery}`,
     );
   for (const share of shares)
-    if (share.applicationFee > share.amount)
+    if (share.platformFee > share.amount)
       throw new Error(
-        `Platform fee ${share.applicationFee} exceeds the ${share.amount} charged for store ${share.storeId}`,
+        `Platform fee ${share.platformFee} exceeds the ${share.amount} charged for store ${share.storeId}`,
       );
 
   return shares;

@@ -25,7 +25,7 @@ function decimal(value: string) {
 
 function provider(overrides: Partial<PaymentProvider> = {}): PaymentProvider {
   return {
-    name: "stripe",
+    name: "psp",
     configured: true,
     capabilities: {
       countries: ["PK"],
@@ -76,17 +76,6 @@ function order(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** A store that Stripe will actually move money to. */
-function payableStore(overrides: Record<string, unknown> = {}) {
-  return {
-    id: "store-1",
-    name: "Khussa House",
-    stripeAccountId: "acct_seller_1",
-    stripeTransfersActive: true,
-    ...overrides,
-  };
-}
-
 function prismaDouble(overrides: Record<string, unknown> = {}) {
   const tx = {
     payment: { update: jest.fn() },
@@ -133,10 +122,10 @@ function build(
 describe("startPayment", () => {
   it("charges the amount on the order, not one from the caller", async () => {
     const { double } = prismaDouble();
-    const stripe = provider();
-    await build(double, [stripe]).startPayment("user-1", "order-1");
+    const psp = provider();
+    await build(double, [psp]).startPayment("user-1", "order-1");
 
-    expect(stripe.createIntent).toHaveBeenCalledWith(
+    expect(psp.createIntent).toHaveBeenCalledWith(
       expect.objectContaining({
         orderId: "order-1",
         money: { amount: "1200.00", currency: "PKR" },
@@ -158,7 +147,7 @@ describe("startPayment", () => {
   });
 
   it("does not record the same attempt twice when checkout is replayed", async () => {
-    // Stripe answers a replay with the intent it already created, so the
+    // The provider answers a replay with the intent it already created, so the
     // attempt is on file and a second row would only duplicate it.
     const { double } = prismaDouble();
     (
@@ -192,8 +181,8 @@ describe("startPayment", () => {
       },
       store: { findMany: jest.fn().mockResolvedValue([]) },
     });
-    const stripe = provider();
-    stripe.createIntent = jest
+    const psp = provider();
+    psp.createIntent = jest
       .fn()
       .mockResolvedValueOnce({
         providerReference: "pi_a",
@@ -206,12 +195,9 @@ describe("startPayment", () => {
         clientAction: { kind: "CONFIRM", clientSecret: "cs_b" },
       });
 
-    const result = await build(double, [stripe]).startPayment(
-      "user-1",
-      "order-1",
-    );
+    const result = await build(double, [psp]).startPayment("user-1", "order-1");
 
-    expect(stripe.createIntent).toHaveBeenCalledTimes(2);
+    expect(psp.createIntent).toHaveBeenCalledTimes(2);
     expect(result.charges.map((c) => c.amount)).toEqual(["900.00", "300.00"]);
     expect(result.charges.map((c) => c.reference)).toEqual(["pi_a", "pi_b"]);
   });
@@ -230,11 +216,11 @@ describe("startPayment", () => {
       },
       store: { findMany: jest.fn().mockResolvedValue([]) },
     });
-    const stripe = provider();
+    const psp = provider();
 
-    await build(double, [stripe]).startPayment("user-1", "order-1");
+    await build(double, [psp]).startPayment("user-1", "order-1");
 
-    const keys = (stripe.createIntent as jest.Mock).mock.calls.map(
+    const keys = (psp.createIntent as jest.Mock).mock.calls.map(
       ([request]) => request.attemptKey,
     );
     // Sharing a key would make the second charge return the first intent, and
@@ -243,78 +229,22 @@ describe("startPayment", () => {
     expect(keys).toEqual(["payment-a", "payment-b"]);
   });
 
-  it("routes the charge to a seller Stripe will actually pay", async () => {
-    const { double } = prismaDouble({
-      store: { findMany: jest.fn().mockResolvedValue([payableStore()]) },
-    });
-    const stripe = provider();
-
-    await build(double, [stripe]).startPayment("user-1", "order-1");
-
-    expect(stripe.createIntent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        destination: {
-          accountId: "acct_seller_1",
-          applicationFee: "0.00",
-        },
-      }),
-    );
-  });
-
-  it("passes the fee recorded on the payment, not one recomputed now", async () => {
-    const { double } = prismaDouble({
-      order: {
-        findUnique: jest.fn().mockResolvedValue(
-          order({
-            payments: [payment({ platformFee: decimal("75.50") })],
-          }),
-        ),
-      },
-      store: { findMany: jest.fn().mockResolvedValue([payableStore()]) },
-    });
-    const stripe = provider();
-
-    await build(double, [stripe]).startPayment("user-1", "order-1");
-
-    expect(stripe.createIntent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        destination: expect.objectContaining({ applicationFee: "75.50" }),
-      }),
-    );
-  });
-
-  it("does not route to an account that cannot receive transfers yet", async () => {
+  it("never routes a charge away from the platform", async () => {
     const { double } = prismaDouble({
       store: {
         findMany: jest
           .fn()
-          .mockResolvedValue([payableStore({ stripeTransfersActive: false })]),
+          .mockResolvedValue([{ id: "store-1", name: "Khussa House" }]),
       },
     });
-    const stripe = provider();
+    const psp = provider();
 
-    await build(double, [stripe]).startPayment("user-1", "order-1");
+    await build(double, [psp]).startPayment("user-1", "order-1");
 
-    // An account that exists but cannot be transferred to is not a
-    // destination; the charge stays on the platform balance instead of
-    // stranding the funds.
-    const [request] = (stripe.createIntent as jest.Mock).mock.calls[0];
-    expect(request.destination).toBeUndefined();
-  });
-
-  it("does not route to a seller with no connected account", async () => {
-    const { double } = prismaDouble({
-      store: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue([payableStore({ stripeAccountId: null })]),
-      },
-    });
-    const stripe = provider();
-
-    await build(double, [stripe]).startPayment("user-1", "order-1");
-
-    const [request] = (stripe.createIntent as jest.Mock).mock.calls[0];
+    // Funds are collected to the platform and settled from the seller
+    // ledger. No approved provider can disburse to a Pakistani seller, so a
+    // charge that claimed to route somewhere would strand the money.
+    const [request] = (psp.createIntent as jest.Mock).mock.calls[0];
     expect(request.destination).toBeUndefined();
   });
 
@@ -332,14 +262,11 @@ describe("startPayment", () => {
       },
       store: { findMany: jest.fn().mockResolvedValue([]) },
     });
-    const stripe = provider();
+    const psp = provider();
 
-    const result = await build(double, [stripe]).startPayment(
-      "user-1",
-      "order-1",
-    );
+    const result = await build(double, [psp]).startPayment("user-1", "order-1");
 
-    expect(stripe.createIntent).toHaveBeenCalledTimes(1);
+    expect(psp.createIntent).toHaveBeenCalledTimes(1);
     expect(result.charges).toHaveLength(1);
     expect(result.charges[0].paymentId).toBe("payment-b");
   });
@@ -467,13 +394,13 @@ describe("reconcilePending", () => {
   }
 
   it("confirms an order the provider says was paid", async () => {
-    const stripe = provider({
+    const psp = provider({
       verifyStatus: jest.fn().mockResolvedValue({
         status: PaymentStatus.PAID,
         settled: { amount: "6600.00", currency: "PKR" },
       }),
     });
-    const { service, tx } = reconcilable([staleAttempt()], stripe);
+    const { service, tx } = reconcilable([staleAttempt()], psp);
 
     const summary = await service.reconcilePending();
 
@@ -489,13 +416,13 @@ describe("reconcilePending", () => {
   });
 
   it("refuses to confirm when the settled amount is not the payment's", async () => {
-    const stripe = provider({
+    const psp = provider({
       verifyStatus: jest.fn().mockResolvedValue({
         status: PaymentStatus.PAID,
         settled: { amount: "60.00", currency: "PKR" },
       }),
     });
-    const { service, tx } = reconcilable([staleAttempt()], stripe);
+    const { service, tx } = reconcilable([staleAttempt()], psp);
 
     const summary = await service.reconcilePending();
 
@@ -509,7 +436,7 @@ describe("reconcilePending", () => {
     // every charge on a multi-seller basket, because no single charge is ever
     // the whole order. Such an order would have sat PENDING forever with the
     // money already taken.
-    const stripe = provider({
+    const psp = provider({
       verifyStatus: jest.fn().mockResolvedValue({
         status: PaymentStatus.PAID,
         settled: { amount: "3296.97", currency: "PKR" },
@@ -527,7 +454,7 @@ describe("reconcilePending", () => {
           },
         }),
       ],
-      stripe,
+      psp,
     );
 
     const summary = await service.reconcilePending();
@@ -537,7 +464,7 @@ describe("reconcilePending", () => {
   });
 
   it("still refuses a charge settled for another seller's amount", async () => {
-    const stripe = provider({
+    const psp = provider({
       verifyStatus: jest.fn().mockResolvedValue({
         // The other seller's share of the same basket: a real figure, but not
         // this charge's, so it must not confirm this one.
@@ -556,7 +483,7 @@ describe("reconcilePending", () => {
           },
         }),
       ],
-      stripe,
+      psp,
     );
 
     const summary = await service.reconcilePending();
@@ -566,7 +493,7 @@ describe("reconcilePending", () => {
   });
 
   it("settles each seller's charge on one order independently", async () => {
-    const stripe = provider({
+    const psp = provider({
       verifyStatus: jest
         .fn()
         .mockResolvedValueOnce({
@@ -599,7 +526,7 @@ describe("reconcilePending", () => {
           },
         }),
       ],
-      stripe,
+      psp,
     );
 
     const summary = await service.reconcilePending();
@@ -609,12 +536,12 @@ describe("reconcilePending", () => {
   });
 
   it("leaves an attempt the provider still calls pending", async () => {
-    const stripe = provider({
+    const psp = provider({
       verifyStatus: jest
         .fn()
         .mockResolvedValue({ status: PaymentStatus.PENDING, settled: null }),
     });
-    const { service, tx } = reconcilable([staleAttempt()], stripe);
+    const { service, tx } = reconcilable([staleAttempt()], psp);
 
     const summary = await service.reconcilePending();
 
@@ -623,7 +550,7 @@ describe("reconcilePending", () => {
   });
 
   it("examines a payment once even when checkout was replayed", async () => {
-    const stripe = provider({
+    const psp = provider({
       verifyStatus: jest.fn().mockResolvedValue({
         status: PaymentStatus.PAID,
         settled: { amount: "6600.00", currency: "PKR" },
@@ -631,20 +558,20 @@ describe("reconcilePending", () => {
     });
     const { service } = reconcilable(
       [staleAttempt(), staleAttempt(), staleAttempt()],
-      stripe,
+      psp,
     );
 
     const summary = await service.reconcilePending();
 
     expect(summary).toMatchObject({ examined: 1, confirmed: 1 });
-    expect(stripe.verifyStatus).toHaveBeenCalledTimes(1);
+    expect(psp.verifyStatus).toHaveBeenCalledTimes(1);
   });
 
   it("reports a provider it cannot reach instead of failing the run", async () => {
-    const stripe = provider({
+    const psp = provider({
       verifyStatus: jest.fn().mockRejectedValue(new Error("network down")),
     });
-    const { service, tx } = reconcilable([staleAttempt()], stripe);
+    const { service, tx } = reconcilable([staleAttempt()], psp);
 
     const summary = await service.reconcilePending();
 
@@ -664,14 +591,14 @@ describe("handleWebhook", () => {
 
   it("changes nothing when the signature does not verify", async () => {
     const { double } = prismaDouble();
-    const stripe = provider({
+    const psp = provider({
       verifyWebhook: jest
         .fn()
         .mockReturnValue({ verified: false, reason: "bad signature" }),
     });
 
     await expect(
-      build(double, [stripe]).handleWebhook("stripe", body, {}),
+      build(double, [psp]).handleWebhook("psp", body, {}),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(double.$executeRaw).not.toHaveBeenCalled();
     expect(double.$transaction).not.toHaveBeenCalled();
@@ -679,15 +606,11 @@ describe("handleWebhook", () => {
 
   it("marks the payment paid and confirms the order", async () => {
     const { double, tx } = prismaDouble();
-    const stripe = provider({
+    const psp = provider({
       verifyWebhook: jest.fn().mockReturnValue(verified),
     });
 
-    const result = await build(double, [stripe]).handleWebhook(
-      "stripe",
-      body,
-      {},
-    );
+    const result = await build(double, [psp]).handleWebhook("psp", body, {});
 
     expect(result).toEqual({ received: true, duplicate: false });
     expect(tx.payment.update).toHaveBeenCalledWith({
@@ -702,11 +625,11 @@ describe("handleWebhook", () => {
 
   it("records the payment status, not the provider's event type", async () => {
     const { double, tx } = prismaDouble();
-    const stripe = provider({
+    const psp = provider({
       verifyWebhook: jest.fn().mockReturnValue(verified),
     });
 
-    await build(double, [stripe]).handleWebhook("stripe", body, {});
+    await build(double, [psp]).handleWebhook("psp", body, {});
 
     expect(tx.paymentTransaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ status: PaymentStatus.PAID }),
@@ -718,15 +641,11 @@ describe("handleWebhook", () => {
     const { double } = prismaDouble({
       $executeRaw: jest.fn().mockResolvedValue(0),
     });
-    const stripe = provider({
+    const psp = provider({
       verifyWebhook: jest.fn().mockReturnValue(verified),
     });
 
-    const result = await build(double, [stripe]).handleWebhook(
-      "stripe",
-      body,
-      {},
-    );
+    const result = await build(double, [psp]).handleWebhook("psp", body, {});
 
     expect(result).toEqual({ received: true, duplicate: true });
     expect(double.$transaction).not.toHaveBeenCalled();
@@ -734,13 +653,13 @@ describe("handleWebhook", () => {
 
   it("records but does not act on an event it does not handle", async () => {
     const { double } = prismaDouble();
-    const stripe = provider({
+    const psp = provider({
       verifyWebhook: jest
         .fn()
         .mockReturnValue({ ...verified, eventType: "customer.created" }),
     });
 
-    await build(double, [stripe]).handleWebhook("stripe", body, {});
+    await build(double, [psp]).handleWebhook("psp", body, {});
     expect(double.$transaction).not.toHaveBeenCalled();
   });
 
@@ -751,17 +670,17 @@ describe("handleWebhook", () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
     });
-    const stripe = provider({
+    const psp = provider({
       verifyWebhook: jest.fn().mockReturnValue(verified),
     });
 
-    await build(double, [stripe]).handleWebhook("stripe", body, {});
+    await build(double, [psp]).handleWebhook("psp", body, {});
     expect(double.$transaction).not.toHaveBeenCalled();
   });
 
   it("takes the intent id from a charge's payment_intent field", async () => {
     const { double, tx } = prismaDouble();
-    const stripe = provider({
+    const psp = provider({
       verifyWebhook: jest.fn().mockReturnValue({
         ...verified,
         eventType: "charge.refunded",
@@ -769,7 +688,7 @@ describe("handleWebhook", () => {
       }),
     });
 
-    await build(double, [stripe]).handleWebhook("stripe", body, {});
+    await build(double, [psp]).handleWebhook("psp", body, {});
     expect(tx.payment.update).toHaveBeenCalledWith({
       where: { id: "payment-1" },
       data: { status: PaymentStatus.REFUNDED },

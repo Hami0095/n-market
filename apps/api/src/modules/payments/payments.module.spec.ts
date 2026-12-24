@@ -14,8 +14,8 @@ import { PaymentsModule } from "./payments.module";
  *
  * The behaviour worth protecting: an unconfigured deployment refuses to take
  * money rather than simulating it, the mock is reachable only when asked for
- * by name, and Stripe's declared reach is available for onboarding to consult
- * even though Stripe cannot yet move a penny.
+ * by name, and no disbursement provider is registered at all — because none is
+ * approved to pay a seller in this platform's market.
  */
 
 async function compileWith<T>(
@@ -61,7 +61,6 @@ describe("PaymentsModule", () => {
   it("routes collection to the mock when it is asked for by name", async () => {
     const router = await routerWith({
       PAYMENT_PROVIDER: "mock",
-      PLATFORM_COUNTRY: "IE",
     });
 
     expect(
@@ -76,7 +75,6 @@ describe("PaymentsModule", () => {
   it("refuses every market when no collection provider is configured", async () => {
     const router = await routerWith({
       PAYMENT_PROVIDER: undefined,
-      PLATFORM_COUNTRY: "IE",
     });
 
     expect(() =>
@@ -91,7 +89,6 @@ describe("PaymentsModule", () => {
   it("still cannot pay a seller in Pakistan, however it is configured", async () => {
     const router = await routerWith({
       PAYMENT_PROVIDER: "mock",
-      PLATFORM_COUNTRY: "IE",
     });
 
     expect(router.servesEndToEnd("PK", "PKR")).toBe(false);
@@ -100,25 +97,20 @@ describe("PaymentsModule", () => {
     ).toThrow(/pay out to PK in PKR/);
   });
 
-  it("reads the platform country, which decides Stripe's reach", async () => {
-    const inIreland = await payoutProvidersWith({ PLATFORM_COUNTRY: "ie" });
-    const stripe = inIreland.find((p) => p.name === "stripe-connect");
+  it("registers no disbursement provider, so no seller looks payable", async () => {
+    const providers = await payoutProvidersWith({
+      PAYMENT_PROVIDER: undefined,
+    });
 
-    // Lower case accepted; an EEA platform reaches other EEA sellers.
-    expect(stripe?.capabilities.platformCountry).toBe("IE");
-    expect(
-      stripe?.capabilities.destinations.some(
-        (d) => d.country === "DE" && !d.requiresAccessRequest,
-      ),
-    ).toBe(true);
+    // No provider is approved to disburse to a Pakistani seller. An empty list
+    // is the honest state: sellers are settled from the ledger, and anything
+    // registered here would imply a payout path that does not exist.
+    expect(providers).toHaveLength(0);
   });
 
-  it("gives Stripe no cross-border reach from outside the supported set", async () => {
-    const inPakistan = await payoutProvidersWith({ PLATFORM_COUNTRY: "PK" });
-    const stripe = inPakistan.find((p) => p.name === "stripe-connect");
+  it("offers the mock for disbursement only when asked for by name", async () => {
+    const providers = await payoutProvidersWith({ PAYMENT_PROVIDER: "mock" });
 
-    expect(
-      stripe?.capabilities.destinations.filter((d) => !d.requiresAccessRequest),
-    ).toHaveLength(0);
+    expect(providers.map((p) => p.name)).toEqual(["mock"]);
   });
 });

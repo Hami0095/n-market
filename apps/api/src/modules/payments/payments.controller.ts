@@ -79,7 +79,7 @@ export class PaymentsController {
   /**
    * Settles payments a webhook never resolved.
    *
-   * Stripe retries a failed delivery for a while and then stops. Without this,
+   * A provider retries a failed delivery for a while and then stops. Without this,
    * a buyer whose webhook was missed stays charged with an order nobody ever
    * confirms. Meant to be called on a schedule -- a Vercel Cron entry, a cron
    * job, a CI timer -- not by a person.

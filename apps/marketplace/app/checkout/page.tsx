@@ -121,16 +121,6 @@ export default function CheckoutPage() {
         },
       });
 
-      if (values.paymentMethod === "ONLINE") {
-        // The order exists and is unpaid. Payment happens on its own page,
-        // which starts the payment and collects the card inside Stripe's
-        // iframe. The cart is kept until the card is accepted there, so a
-        // customer who abandons payment still has their basket.
-        toast.success("Order created", { description: order.reference });
-        router.push(`/checkout/pay/${order.reference}`);
-        return;
-      }
-
       clear();
       toast.success("Order placed", { description: order.reference });
       router.push(`/account/orders/${order.reference}`);

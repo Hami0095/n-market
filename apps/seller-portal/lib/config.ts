@@ -12,15 +12,6 @@ export const config = {
   ).replace(/\/$/, ""),
   /** See the note on the marketplace's equivalent flag. */
   useMockFallback: process.env.NEXT_PUBLIC_ENABLE_MOCKS === "true",
-  /**
-   * Stripe's publishable key, used to render the embedded payout onboarding.
-   *
-   * Publishable by definition — it identifies the platform to Stripe and
-   * grants nothing. The secret key never reaches this app, and neither does a
-   * connected account id.
-   */
-  stripePublishableKey:
-    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() ?? "",
   /** Public URL of a seller's storefront on the marketplace app. */
   storefrontUrl(username: string): string {
     return `${this.marketplaceUrl}/creator/${encodeURIComponent(username)}`;

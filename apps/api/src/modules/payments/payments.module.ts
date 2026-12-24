@@ -11,15 +11,8 @@ import {
   type PayoutProvider,
 } from "../../infrastructure/providers/payout-provider.interface";
 import { ProviderMarketRouter } from "../../infrastructure/providers/provider-market-router";
-import { StripeConnectPayoutProvider } from "../../infrastructure/providers/stripe-connect-payout.provider";
-import { StripePaymentProvider } from "../../infrastructure/providers/stripe-payment.provider";
 import { PaymentsController } from "./payments.controller";
 import { PaymentsService } from "./payments.service";
-
-/** Where this platform holds its payout licence. Decides Stripe's reach. */
-function platformCountry(): string {
-  return process.env.PLATFORM_COUNTRY?.trim().toUpperCase() || "IE";
-}
 
 /**
  * Which collection implementations are available to the router.
@@ -36,8 +29,6 @@ function platformCountry(): string {
  */
 function collectionProviders(): PaymentProvider[] {
   switch (process.env.PAYMENT_PROVIDER?.trim()) {
-    case "stripe":
-      return [new StripePaymentProvider()];
     case "mock":
       return [new MockPaymentProvider()];
     default:
@@ -48,17 +39,15 @@ function collectionProviders(): PaymentProvider[] {
 /**
  * Which disbursement implementations are available to the router.
  *
- * Stripe is always listed, even without credentials. It reports
- * `configured: false` so the router will never select it, but its declared
- * capabilities are what let onboarding answer whether a seller's market can be
- * paid into at all — a question worth answering before a seller is accepted,
- * not after they ask where their money is.
+ * Empty with no provider named, so the router refuses every market by name
+ * rather than quietly implying a seller can be paid. Sellers are settled
+ * through the ledger and the weekly settlement run; a disbursement provider is
+ * added here only once one is actually approved for this corridor.
  */
 function payoutProviders(): PayoutProvider[] {
-  const stripe = new StripeConnectPayoutProvider(platformCountry());
   return process.env.PAYMENT_PROVIDER?.trim() === "mock"
-    ? [new MockPayoutProvider(), stripe]
-    : [stripe];
+    ? [new MockPayoutProvider()]
+    : [];
 }
 
 @Module({

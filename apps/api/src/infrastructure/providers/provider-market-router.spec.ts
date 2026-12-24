@@ -7,7 +7,6 @@ import {
   MarketNotServedError,
   ProviderMarketRouter,
 } from "./provider-market-router";
-import { StripeConnectPayoutProvider } from "./stripe-connect-payout.provider";
 
 /**
  * Routing money per market.
@@ -119,60 +118,41 @@ describe("collection routing", () => {
   });
 });
 
-describe("payout routing for an EEA platform", () => {
-  // Credentials are irrelevant to what a provider can reach, and the router
-  // must refuse an unconfigured one regardless. These tests assert reach, so
-  // they read capabilities directly where that is the subject.
-  const stripe = new StripeConnectPayoutProvider("IE");
-
-  it("does not reach Pakistan, India or Bangladesh without an access request", () => {
-    for (const country of ["PK", "IN", "BD"]) {
-      const destination = stripe.capabilities.destinations.find(
-        (candidate) => candidate.country === country,
-      );
-      expect(destination?.requiresAccessRequest).toBe(true);
-    }
-  });
-
-  it("pays Pakistan by wire only, because PKR has no local bank method", () => {
-    const pakistan = stripe.capabilities.destinations.find(
-      (candidate) => candidate.country === "PK",
-    );
-    expect(pakistan?.rail).toBe("WIRE");
-    expect(pakistan?.currency).toBe("PKR");
-  });
-
-  it("reaches South Asia without a request when sending from the US", () => {
-    // Global Payouts is generally available from GB and US, so the gate is a
-    // property of where the platform sits, not of the destination.
-    const fromUs = new StripeConnectPayoutProvider("US");
-    for (const country of ["PK", "IN", "BD"]) {
-      const destination = fromUs.capabilities.destinations.find(
-        (candidate) => candidate.country === country,
-      );
-      expect(destination?.requiresAccessRequest).toBe(false);
-    }
-  });
-
-  it("reaches other EEA sellers directly", () => {
-    const ireland = stripe.capabilities.destinations.find(
-      (candidate) => candidate.country === "IE",
-    );
-    expect(ireland?.requiresAccessRequest).toBe(false);
-  });
-
-  it("reaches nothing cross-border when the platform sits outside the set", () => {
-    const offshore = new StripeConnectPayoutProvider("PK");
-    const reachable = offshore.capabilities.destinations.filter(
-      (candidate) => !candidate.requiresAccessRequest,
-    );
-    expect(reachable).toHaveLength(0);
-  });
+describe("payout routing", () => {
+  /**
+   * A disbursement provider that can reach nowhere without an access request.
+   *
+   * Stands in for the real situation this platform is in: collection works in
+   * Pakistan, disbursement does not, and the router has to call that market
+   * unserved rather than let it look served because money can come in.
+   */
+  function unreachablePayouts(): PayoutProvider {
+    return {
+      name: "needs-approval",
+      configured: true,
+      capabilities: {
+        platformCountry: "SE",
+        destinations: [
+          {
+            country: "PK",
+            currency: "PKR",
+            rail: "WIRE",
+            requiredRecipientFields: ["nationalId"],
+            requiresAccessRequest: true,
+          },
+        ],
+      },
+      createRecipient: jest.fn(),
+      verifyRecipient: jest.fn(),
+      sendPayout: jest.fn(),
+      verifyPayoutStatus: jest.fn(),
+    };
+  }
 
   it("treats a market as unserved end to end when it cannot be paid into", () => {
     const router = new ProviderMarketRouter(
       [paymentProvider("collects-pkr", { localAcquiring: true })],
-      [stripe],
+      [unreachablePayouts()],
     );
 
     // Collection works, payout does not. The market is not served.
@@ -187,5 +167,14 @@ describe("payout routing for an EEA platform", () => {
     expect(() =>
       router.payoutRouteFor({ sellerCountry: "PK", currency: "PKR" }),
     ).toThrow(/pay out to PK in PKR/);
+  });
+
+  it("refuses every market when there is no disbursement provider at all", () => {
+    const router = new ProviderMarketRouter(
+      [paymentProvider("collects-pkr", { localAcquiring: true })],
+      [],
+    );
+
+    expect(router.servesEndToEnd("PK", "PKR")).toBe(false);
   });
 });

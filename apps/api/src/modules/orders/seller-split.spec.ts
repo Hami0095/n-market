@@ -15,7 +15,7 @@ describe("splitAcrossSellers", () => {
       deliveryShare: 2_500,
       amount: 12_500,
       commission: 0,
-      applicationFee: 2_500,
+      platformFee: 2_500,
     });
   });
 
@@ -103,9 +103,9 @@ describe("splitAcrossSellers", () => {
 
     expect(share.commission).toBe(2_000);
     // The platform keeps its 10% of goods plus the delivery it allocated.
-    expect(share.applicationFee).toBe(2_000 + 5_000);
+    expect(share.platformFee).toBe(2_000 + 5_000);
     // The seller nets their goods less commission.
-    expect(share.amount - share.applicationFee).toBe(18_000);
+    expect(share.amount - share.platformFee).toBe(18_000);
   });
 
   it("rounds commission down, so rounding favours the seller", () => {
@@ -131,7 +131,7 @@ describe("splitAcrossSellers", () => {
     });
 
     for (const share of shares)
-      expect(share.applicationFee).toBeLessThanOrEqual(share.amount);
+      expect(share.platformFee).toBeLessThanOrEqual(share.amount);
   });
 
   it("handles a zero-decimal currency without inventing a subunit", () => {

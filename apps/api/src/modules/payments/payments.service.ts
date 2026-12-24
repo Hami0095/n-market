@@ -99,12 +99,7 @@ export class PaymentsService {
     const stores = storeIds.length
       ? await this.prisma.store.findMany({
           where: { id: { in: storeIds } },
-          select: {
-            id: true,
-            name: true,
-            stripeAccountId: true,
-            stripeTransfersActive: true,
-          },
+          select: { id: true, name: true },
         })
       : [];
     const storeById = new Map(stores.map((store) => [store.id, store]));
@@ -114,19 +109,10 @@ export class PaymentsService {
       const storeId = payment.sellerOrder?.storeId;
       const store = storeId ? (storeById.get(storeId) ?? null) : null;
 
-      // Route to the seller's connected account only when the provider will
-      // actually move money to it. An account that exists but cannot receive
-      // transfers is not a destination; charging to it would leave the funds
-      // stranded, so the charge stays on the platform balance and settlement
-      // handles that seller as it does today.
-      const destination =
-        store?.stripeAccountId && store.stripeTransfersActive
-          ? {
-              accountId: store.stripeAccountId,
-              applicationFee: payment.platformFee.toFixed(2),
-            }
-          : undefined;
-
+      // Funds are collected to the platform. What each seller is owed, less
+      // the platform's commission, is settled from the seller ledger rather
+      // than routed at charge time: no approved provider can disburse to a
+      // Pakistani seller, so pretending otherwise here would strand the money.
       let intent;
       try {
         intent = await provider.createIntent({
@@ -139,7 +125,6 @@ export class PaymentsService {
           method: "CARD",
           // Scoped to this payment, so the sellers' charges never share a key.
           attemptKey: payment.id,
-          ...(destination ? { destination } : {}),
         });
       } catch (error) {
         throw this.asHttp(error);
@@ -330,7 +315,7 @@ export class PaymentsService {
    * Re-reads the provider for payments a webhook never resolved.
    *
    * A missed webhook leaves a buyer charged and an order unconfirmed, and
-   * nothing in the system recovers from that on its own: Stripe retries for a
+   * nothing in the system recovers from that on its own: a provider retries for a
    * while and then gives up. This asks the provider what really happened and
    * applies it, which is the same question `verifyStatus` answers for the
    * payment page.

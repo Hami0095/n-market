@@ -1,5 +1,5 @@
 /**
- * Currencies Stripe expects without a decimal component.
+ * Currencies with no subunit.
  *
  * Most currencies are charged in minor units — 1234 means 12.34 — but a
  * handful have no subunit, and sending 1234 for one of those asks for 1,234
@@ -25,7 +25,7 @@ const ZERO_DECIMAL = new Set([
 ]);
 
 /**
- * Converts a decimal money string to the integer minor units Stripe wants.
+ * Converts a decimal money string to integer minor units.
  *
  * Deliberately string arithmetic. `Number("0.29") * 100` is 28.999999999999996,
  * and rounding that is a cent of silent drift on every order — the kind that
@@ -53,7 +53,7 @@ export function toMinorUnits(amount: string, currency: string): number {
   return Number(negative ? -minor : minor);
 }
 
-/** The inverse, for reading back what a provider says was settled. */
+/** The inverse, for rendering a stored minor-unit figure. */
 export function fromMinorUnits(minor: number, currency: string): string {
   const exponent = ZERO_DECIMAL.has(currency.toUpperCase()) ? 0 : 2;
   if (exponent === 0) return String(minor);

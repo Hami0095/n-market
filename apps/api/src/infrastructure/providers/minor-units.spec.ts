@@ -1,7 +1,7 @@
-import { fromMinorUnits, toMinorUnits } from "./stripe-money";
+import { fromMinorUnits, toMinorUnits } from "./minor-units";
 
 /**
- * Converting money for Stripe.
+ * Converting money to and from minor units.
  *
  * The behaviour worth protecting: no float ever touches an amount, a
  * zero-decimal currency is not multiplied by a hundred, and precision that
