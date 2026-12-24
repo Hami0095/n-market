@@ -102,8 +102,14 @@ export function Logo({
           stage="trail"
         />
 
-        {/* The resting wordmark sits underneath and holds the box open. */}
-        <span className="relative block">
+        {/* The resting wordmark holds the box open, and must stay BELOW the
+            fills. It is deliberately not `relative`: a positioned sibling with
+            `z-index: auto` paints above the absolutely positioned fills, which
+            is what hid them -- the fills washed across as colour around the
+            glyphs while the word itself stayed brand ink, so the two wordmark
+            colours never appeared at all. A static, in-flow block paints
+            beneath positioned siblings, which is what this wants. */}
+        <span className="block">
           <Image
             src={restSrc}
             alt="Trinklin"
