@@ -11,6 +11,7 @@ import type { StorefrontDetails } from "../../lib/api/stores";
 import { useWishlist } from "../../lib/state/wishlist";
 import { FollowButton } from "../commerce/follow-button";
 import { StoreHeading } from "./storefront-shell";
+import { displayedBranding } from "../../lib/store-presentation";
 
 /**
  * The creator's masthead.
@@ -40,6 +41,9 @@ export function StorefrontHeader({
   // avatar is pulled up over anything: with no cover there is nothing to
   // overlap, so it sits in the flow.
   const cover = store.coverImageUrl;
+  // The avatar and bio may be the seller's own or, at their choice, the ones
+  // from their Instagram profile. Their own are never overwritten.
+  const branding = displayedBranding(store);
 
   async function copyLink() {
     try {
@@ -108,9 +112,9 @@ export function StorefrontHeader({
               )}
             >
               <AnimatePresence initial={false} mode="popLayout">
-                {store.logoUrl ? (
+                {branding.avatarUrl ? (
                   <motion.div
-                    key={store.logoUrl}
+                    key={branding.avatarUrl}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
@@ -118,7 +122,7 @@ export function StorefrontHeader({
                     className="absolute inset-0"
                   >
                     <Image
-                      src={store.logoUrl}
+                      src={branding.avatarUrl}
                       alt=""
                       fill
                       sizes="112px"
@@ -222,10 +226,22 @@ export function StorefrontHeader({
           </div>
         </div>
 
-        {store.bio ? (
-          <p className="mt-6 max-w-2xl text-sm leading-relaxed text-[var(--store-muted)] text-pretty sm:text-base">
-            {store.bio}
-          </p>
+        {branding.bio ? (
+          <div className="mt-6 max-w-2xl">
+            <p className="text-sm leading-relaxed text-[var(--store-muted)] text-pretty sm:text-base">
+              {branding.bio}
+            </p>
+            {/* Said plainly when the words are Instagram's rather than the
+                seller's own writing for this shop. */}
+            {branding.bioFromInstagram && branding.instagramUsername ? (
+              <p
+                className="mt-1.5 text-xs"
+                style={{ color: "var(--store-muted)" }}
+              >
+                From @{branding.instagramUsername} on Instagram
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </header>

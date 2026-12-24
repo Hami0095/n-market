@@ -140,6 +140,12 @@ export type PublicStore = {
   logoUrl: string | null;
   coverImageUrl: string | null;
   instagramUsername: string | null;
+  /**
+   * Imported Instagram profile information the seller chose to show. Null when
+   * they imported nothing or opted into nothing. Kept as its own field so the
+   * shop's own `name`, `bio` and `logoUrl` above stay unambiguous.
+   */
+  instagramProfile: PublicInstagramProfile | null;
   appearance: StoreAppearance;
   policies: StorePolicies;
   delivery: StoreDelivery;
@@ -337,6 +343,62 @@ export type InstagramConnection = {
   connectedAt: string | null;
   /** Present when `status` is ERROR or EXPIRED. */
   message: string | null;
+};
+
+/**
+ * The seller's Instagram profile as imported into the portal.
+ *
+ * This is a record of what Meta returned, not of what the public page shows.
+ * A field is null when Instagram did not give us one, and `unavailableFields`
+ * names those fields so the portal can say so plainly instead of rendering an
+ * empty value as though the seller had left it blank.
+ *
+ * Nothing here is ever written over the seller's own store name, bio or logo.
+ */
+export type InstagramProfileImport = {
+  username: string;
+  /** Instagram's display name. Distinct from the shop's name. */
+  name: string | null;
+  accountType: string | null;
+  biography: string | null;
+  /**
+   * A copy held in this platform's storage. Never Meta's CDN link, which
+   * expires.
+   */
+  pictureUrl: string | null;
+  followersCount: number | null;
+  followsCount: number | null;
+  mediaCount: number | null;
+  unavailableFields: string[];
+  syncedAt: string;
+  /** The seller's explicit choices about the public page. Off by default. */
+  useBiography: boolean;
+  usePicture: boolean;
+};
+
+/**
+ * What the portal's profile card shows.
+ *
+ * `profile` is null when nothing has been imported yet — which is the normal
+ * state before the first sync, and stays the state if Meta refuses.
+ */
+export type InstagramProfileState = {
+  connection: InstagramConnection;
+  profile: InstagramProfileImport | null;
+};
+
+/**
+ * The opted-in parts of a seller's Instagram profile, for the public page.
+ *
+ * Only ever carries a field the seller turned on and Meta actually returned.
+ * It sits beside the store's own branding rather than replacing it in storage,
+ * so turning a choice off restores the seller's own text at once.
+ */
+export type PublicInstagramProfile = {
+  username: string;
+  /** Present only when the seller opted in and Instagram returned one. */
+  biography: string | null;
+  pictureUrl: string | null;
 };
 
 /**

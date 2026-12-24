@@ -3,13 +3,14 @@ import { ArrowLeft, MapPin, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import {
   OrderStatusBadge,
   PaymentStatusBadge,
 } from "../../../../components/account/order-status-badge";
 import { OrderTimeline } from "../../../../components/account/order-timeline";
-import { ordersApi } from "../../../../lib/api";
+import { ApiError, ordersApi } from "../../../../lib/api";
+import { forwardedAuth } from "../../../../lib/api/server-auth";
 import {
   formatDateTime,
   formatMoney,
@@ -32,8 +33,17 @@ export default async function OrderDetailPage({ params }: PageProps) {
 
   let order;
   try {
-    order = await ordersApi.getOrder(reference);
-  } catch {
+    // This page renders on the server, where the browser's cookie jar is not
+    // in play: the session has to be forwarded explicitly.
+    order = await ordersApi.getOrder(reference, await forwardedAuth());
+  } catch (error) {
+    // A signed-out visitor is not the same thing as a missing order, and
+    // saying "not found" for both hides real orders behind a 404.
+    if (
+      error instanceof ApiError &&
+      (error.status === 401 || error.status === 403)
+    )
+      redirect(`/login?next=/account/orders/${encodeURIComponent(reference)}`);
     notFound();
   }
 

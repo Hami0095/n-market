@@ -107,14 +107,17 @@ recomputes them.
 
 ### Checkout and orders
 
-| Method | Path                 | Returns                                                                                                   |
-| ------ | -------------------- | --------------------------------------------------------------------------------------------------------- |
-| POST   | `/checkout/quote`    | `OrderTotals`. Server re-prices every line from the cart; the amounts the client holds are display-only.  |
-| POST   | `/orders`            | `OrderDetail`. One seller per order in the MVP. Creates immutable item snapshots.                         |
-| GET    | `/orders`            | `Paginated<OrderSummary>` for the signed-in customer.                                                     |
-| GET    | `/orders/:reference` | `OrderDetail` with timeline.                                                                              |
-| POST   | `/payments/session`  | `{ redirectUrl }` or a provider handle.                                                                   |
-| GET    | `/payments/:id`      | Verified payment outcome. **A redirect back to the app is not proof of payment** — only this response is. |
+| Method | Path                               | Returns                                                                                                                                                                                                                                                                                                                         |
+| ------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/checkout/quote`                  | `OrderTotals`. Server re-prices every line from the cart; the amounts the client holds are display-only.                                                                                                                                                                                                                        |
+| POST   | `/orders`                          | `OrderDetail`. One seller per order in the MVP. Creates immutable item snapshots.                                                                                                                                                                                                                                               |
+| GET    | `/orders`                          | `Paginated<OrderSummary>` for the signed-in customer.                                                                                                                                                                                                                                                                           |
+| GET    | `/orders/:reference`               | `OrderDetail` with timeline.                                                                                                                                                                                                                                                                                                    |
+| POST   | `/payments/orders/:orderId/intent` | Starts online payment for one of the caller's own orders. Takes no amount: the price comes from the order row. Refuses COD, cancelled and already-paid orders. Returns the provider reference and a `clientAction`, never a server secret.                                                                                      |
+| POST   | `/payments/webhook/:provider`      | The provider's callback. No session; authenticated by its signature over the raw bytes. Answers 200 once recorded, duplicates included, so the provider stops retrying. A bad signature is the only 4xx.                                                                                                                        |
+| POST   | `/payments/reconcile`              | Settles payments whose webhook never arrived, by re-reading the provider. Each seller's charge settles against its own share, never the order total. No session: for a scheduler, authenticated by the `x-reconcile-key` header against `PAYMENT_RECONCILE_KEY`. Absent that variable the route 404s rather than standing open. |
+| POST   | `/payments/session`                | `{ redirectUrl }` or a provider handle.                                                                                                                                                                                                                                                                                         |
+| GET    | `/payments/:id`                    | Verified payment outcome. **A redirect back to the app is not proof of payment** — only this response is.                                                                                                                                                                                                                       |
 
 No payment provider is integrated, so the online method is rendered disabled
 with that reason. Cash on delivery is the only enabled method.
@@ -140,17 +143,22 @@ another seller's customers out, and must never be relied on to.
 
 ### Instagram
 
-Implemented, over the Instagram API with Instagram Login.
+Implemented, over the Instagram API with **Unified Login** — the only setup a
+newly created Meta app can configure, and the one Meta recommends. See
+`docs/architecture/integration-architecture.md` for what that changed.
 
-| Method | Path                    | Returns                                                                                                                                        |
-| ------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/instagram/connection` | `InstagramConnection`. Reports `NOT_CONNECTED` with a reason when the server has no Meta credentials — never a fabricated connection.          |
-| POST   | `/instagram/connect`    | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser. Not delegable: only the seller may grant access.    |
-| GET    | `/instagram/callback`   | Meta's redirect target. Unauthenticated by necessity; the server-minted `state` proves which store the redirect belongs to. Redirects back.    |
-| DELETE | `/instagram/connection` | `{ success: true }`. Curated content stays — disconnecting must not silently empty a live profile.                                             |
-| POST   | `/instagram/sync`       | `InstagramSyncResult`. Pulls recent photo posts into the content library as **pending**; a sync never publishes anything to a storefront.      |
-| GET    | `/instagram/posts`      | `InstagramPost[]`. Captions and pictures only: a post carries no reliable price, stock or variants, and those fields are absent from the type. |
-| POST   | `/instagram/import`     | Creates drafts from Instagram media ids. The seller supplies price and stock before anything can be published.                                 |
+| Method | Path                             | Returns                                                                                                                                                       |
+| ------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/instagram/connection`          | `InstagramConnection`. Reports `NOT_CONNECTED` with a reason when the server has no Meta credentials — never a fabricated connection.                         |
+| POST   | `/instagram/connect`             | `{ authorizationUrl }` — the server builds it, so no Meta secret ever reaches the browser. Not delegable: only the seller may grant access.                   |
+| GET    | `/instagram/callback`            | Meta's redirect target. Unauthenticated by necessity; the server-minted `state` proves which store the redirect belongs to. Redirects back.                   |
+| DELETE | `/instagram/connection`          | `{ success: true }`. Curated content stays — disconnecting must not silently empty a live profile.                                                            |
+| POST   | `/instagram/sync`                | `InstagramSyncResult`. Pulls recent photo posts into the content library as **pending**; a sync never publishes anything to a storefront.                     |
+| GET    | `/instagram/posts`               | `InstagramPost[]`. Captions and pictures only: a post carries no reliable price, stock or variants, and those fields are absent from the type.                |
+| POST   | `/instagram/import`              | Creates drafts from Instagram media ids. The seller supplies price and stock before anything can be published.                                                |
+| GET    | `/instagram/profile`             | `InstagramProfileState` — the connection plus whatever profile was last imported, or `null` before the first read.                                            |
+| POST   | `/instagram/profile/sync`        | `InstagramProfileImport`. Re-reads the profile from Meta. Changes nothing public: the seller's opt-in choices carry over untouched.                           |
+| PATCH  | `/instagram/profile/preferences` | `{ useBiography?, usePicture? }` → `InstagramProfileImport`. Refuses opting into a field Meta did not return, rather than storing a switch that does nothing. |
 
 Access tokens stay on the server. They are encrypted at rest with
 `CREDENTIAL_ENCRYPTION_KEY` (AES-256-GCM), and the frontend never receives,
@@ -161,6 +169,29 @@ Media is **mirrored**, not linked. Instagram's CDN URLs are signed and carry an
 expiry, so a stored `scontent…cdninstagram.com` link is a picture that breaks
 within days. Every synced image is copied into our own storage and the stored
 `url` is always ours.
+
+**Profile import is opt-in, per field, and never overwrites the seller's own
+branding.** What Meta returns is written to `store_instagram_profiles`, a table
+of its own — the store's `name`, `bio` and `logoUrl` are not touched by any
+code path in the import. A public page shows an imported bio or photo only
+where the seller switched it on, and switching it off restores their own text
+immediately, because their own text was never replaced.
+
+Profile fields come from Meta's IG User node on `graph.facebook.com`:
+`id`, `username`, `name`, `biography`, `profile_picture_url`,
+`followers_count`, `follows_count`, `media_count`. `biography` is documented
+here with a worked example, so it is read in the same request as the rest.
+**`account_type` does not exist on this node** and is never requested or
+reported as withheld. None of this has been verified against a live authorized
+account — no Meta app is configured on this server yet.
+
+The profile photo is **mirrored like any other media**, into the
+`instagram-profile` namespace, through the same host, content-type and size
+checks. Meta's own URL is never persisted.
+
+Follower counts, the account type and Instagram's display name are imported for
+the seller to look at in the portal. `PublicStore.instagramProfile` carries only
+`username`, `biography` and `pictureUrl` — none of the rest is published.
 
 **Photos only.** Videos and reels are not brought in, and `thumbnail_url` is
 not even requested — a video's still frame is not the seller's photography. A

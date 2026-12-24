@@ -5,6 +5,9 @@ import {
 } from "@nestjs/common";
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import { asDecimal, splitAcrossSellers } from "./seller-split";
+import { configuredCommissionPerUnitMinor } from "../commissions/commission-policy";
+import { SellerTradingStatusService } from "../billing/seller-trading-status.service";
 import { CheckoutService } from "../checkout/checkout.service";
 
 type StoreRef = {
@@ -54,11 +57,48 @@ type FrontendPaymentStatus =
   | "REFUNDED"
   | "PARTIALLY_REFUNDED";
 
+/**
+ * The currency orders are priced in.
+ *
+ * Matches the `currency` default on the Order model. Kept as one constant
+ * because the split arithmetic and the stored amounts have to agree on how
+ * many minor units a unit of money has.
+ */
+const ORDER_CURRENCY = "PKR";
+
+/**
+ * One payment status for an order collected as several charges.
+ *
+ * An order spanning two sellers is two charges, and the buyer is owed one
+ * honest answer about it. The rules, in order:
+ *
+ *   - any charge failed        -> FAILED, because part of the basket did not
+ *                                 go through and saying PAID would be a lie
+ *   - every charge paid        -> PAID
+ *   - anything else            -> PENDING
+ *
+ * PAID requires *every* charge, never a majority: an order is not paid while
+ * one seller's share is still outstanding.
+ */
+function rollUpPaymentStatus(
+  payments: ReadonlyArray<{ status: PaymentStatus }>,
+): PaymentStatus {
+  if (!payments.length) return PaymentStatus.PENDING;
+  if (payments.some((p) => p.status === PaymentStatus.FAILED))
+    return PaymentStatus.FAILED;
+  if (payments.every((p) => p.status === PaymentStatus.PAID))
+    return PaymentStatus.PAID;
+  if (payments.every((p) => p.status === PaymentStatus.REFUNDED))
+    return PaymentStatus.REFUNDED;
+  return PaymentStatus.PENDING;
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly checkout: CheckoutService,
+    private readonly trading: SellerTradingStatusService,
   ) {}
 
   async placeOrder(
@@ -86,11 +126,50 @@ export class OrdersService {
     if (!input.lines.length) throw new BadRequestException("Cart is empty.");
 
     const pricedLines = await this.checkout.priceLines(input.lines);
-    const { subtotal, deliveryFee, platformFee, discount, total } =
+    const { subtotal, deliveryFee, discount, total } =
       this.checkout.calcTotals(pricedLines);
 
     const reference = await this.generateReference();
-    const storeIds = [...new Set(pricedLines.map((l) => l.store.id))];
+
+    // One charge per seller, because a destination charge carries exactly one
+    // destination. The split is computed here, from the priced lines, so the
+    // figures the buyer is charged and the figures the order records come from
+    // the same arithmetic rather than being derived twice.
+    // Read once, here, and then snapshotted onto every item below. Reading it
+    // again later would let a rate change restate an order already placed.
+    const commissionPerUnitMinor = configuredCommissionPerUnitMinor();
+    const shares = splitAcrossSellers({
+      currency: ORDER_CURRENCY,
+      lines: pricedLines.map((line) => ({
+        storeId: line.store.id,
+        quantity: line.quantity,
+        lineTotal: (line.unitPrice * line.quantity).toFixed(2),
+      })),
+      deliveryFee: deliveryFee.toFixed(2),
+      commissionPerUnitMinor,
+    });
+    const storeIds = shares.map((share) => share.storeId);
+
+    // Refused before anything is written, and before any stock is touched.
+    // Off unless BILLING_CREDIT_ENFORCEMENT is set to "block", so a platform
+    // that has not made this decision keeps trading. The reason is
+    // deliberately vague about money: a shopper has no business being told
+    // what a shop owes.
+    const blocked = await this.trading.blocked(storeIds);
+    if (blocked.length)
+      throw new BadRequestException(
+        blocked.length === 1
+          ? blocked[0].reason
+          : "Some shops in your basket are not taking orders at the moment. Please remove them and try again.",
+      );
+    // The order's own fee figure is the sum of what each charge keeps, so the
+    // order and its payments cannot disagree about what the platform earned.
+    const platformFee = Number(
+      asDecimal(
+        shares.reduce((sum, share) => sum + share.platformFee, 0),
+        ORDER_CURRENCY,
+      ),
+    );
 
     const created = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.create({
@@ -119,37 +198,56 @@ export class OrdersService {
               status: OrderStatus.PENDING,
             })),
           },
-          items: {
-            create: pricedLines.map((l) => ({
-              variantId: l.variantId,
-              productNameSnapshot: l.productName,
-              skuSnapshot: l.sku,
-              variantSnapshot: {
-                name: l.variantName,
-                productId: l.productId,
-                productSlug: l.productSlug,
-                imageUrl: l.imageUrl,
-              },
-              purchasePriceSnapshot: l.unitPrice,
-              quantity: l.quantity,
-            })),
-          },
-          payments: {
-            create: [
-              {
-                amount: total,
-                provider:
-                  input.checkout.paymentMethod === "COD" ? "COD" : "ONLINE",
-                status: PaymentStatus.PENDING,
-              },
-            ],
-          },
         },
         include: {
-          items: true,
-          payments: { take: 1 },
-          sellerOrders: { select: { storeId: true }, take: 1 },
+          sellerOrders: { select: { id: true, storeId: true } },
         },
+      });
+
+      const sellerOrderByStore = new Map(
+        order.sellerOrders.map((sellerOrder) => [
+          sellerOrder.storeId,
+          sellerOrder.id,
+        ]),
+      );
+
+      // Items are created after the seller orders, because each one records
+      // which seller is fulfilling it. Commission is charged per item and
+      // earned per seller order, so that link is what makes a seller's bill
+      // answerable from the order itself.
+      await tx.orderItem.createMany({
+        data: pricedLines.map((l) => ({
+          orderId: order.id,
+          sellerOrderId: sellerOrderByStore.get(l.store.id)!,
+          variantId: l.variantId,
+          productNameSnapshot: l.productName,
+          skuSnapshot: l.sku,
+          variantSnapshot: {
+            name: l.variantName,
+            productId: l.productId,
+            productSlug: l.productSlug,
+            imageUrl: l.imageUrl,
+          },
+          purchasePriceSnapshot: l.unitPrice,
+          quantity: l.quantity,
+          commissionPerUnitMinor,
+        })),
+      });
+
+      // Payments are attached to the seller order they collect for. A basket
+      // spanning two sellers is two charges, and one row per charge is what
+      // lets each be confirmed, refunded and reconciled on its own.
+      const provider =
+        input.checkout.paymentMethod === "COD" ? "COD" : "ONLINE";
+      await tx.payment.createMany({
+        data: shares.map((share) => ({
+          orderId: order.id,
+          sellerOrderId: sellerOrderByStore.get(share.storeId)!,
+          amount: asDecimal(share.amount, ORDER_CURRENCY),
+          platformFee: asDecimal(share.platformFee, ORDER_CURRENCY),
+          provider,
+          status: PaymentStatus.PENDING,
+        })),
       });
 
       // Decrement inventory atomically — rolls back if any item goes negative
@@ -168,7 +266,16 @@ export class OrdersService {
         }
       }
 
-      return order;
+      // Re-read with the payments attached, so the caller sees the order as
+      // it now stands rather than as it was a statement ago.
+      return tx.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: {
+          items: true,
+          payments: true,
+          sellerOrders: { select: { id: true, storeId: true } },
+        },
+      });
     });
 
     const store = await this.fetchStore(created.sellerOrders[0]?.storeId);
@@ -193,7 +300,7 @@ export class OrdersService {
         take: pageSize,
         include: {
           items: { take: 1 },
-          payments: { take: 1 },
+          payments: true,
           sellerOrders: { select: { storeId: true }, take: 1 },
         },
       }),
@@ -233,7 +340,7 @@ export class OrdersService {
       where: { customerId: userId, reference },
       include: {
         items: true,
-        payments: { take: 1 },
+        payments: true,
         sellerOrders: { select: { storeId: true }, take: 1 },
       },
     });
@@ -265,7 +372,7 @@ export class OrdersService {
         },
         include: {
           items: true,
-          payments: { take: 1 },
+          payments: true,
           sellerOrders: { select: { storeId: true }, take: 1 },
         },
       });
@@ -328,7 +435,7 @@ export class OrdersService {
     store: StoreRef | null,
   ) {
     const snapshot = order.items[0]?.variantSnapshot as VariantSnapshot | null;
-    const paymentStatus = order.payments[0]?.status ?? PaymentStatus.PENDING;
+    const paymentStatus = rollUpPaymentStatus(order.payments);
 
     return {
       id: order.id,

@@ -86,3 +86,121 @@ describe("StoresService", () => {
     expect(result).toBeNull();
   });
 });
+
+/**
+ * What a buyer sees of an imported Instagram profile.
+ *
+ * The seller's opt-in is the gate, and it is checked per field. The store's own
+ * name, bio and logo come back unchanged either way — the imported values ride
+ * alongside them, so turning a switch off restores the seller's own writing
+ * with no data to put back.
+ */
+describe("StoresService — imported Instagram profile", () => {
+  function storeRow(instagramProfile: unknown) {
+    return {
+      id: "store-1",
+      name: "Market Store",
+      slug: "market-store",
+      bio: "The seller's own description",
+      logoUrl: "https://api.local/uploads/logo.jpg",
+      coverImageUrl: null,
+      primaryColor: "#171717",
+      secondaryColor: "#f5f1eb",
+      theme: "MINIMAL",
+      instagramUsername: "market",
+      active: true,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      contactEmail: null,
+      contactPhone: null,
+      sellerId: "private-seller-id",
+      products: [],
+      _count: { products: 0 },
+      instagramProfile,
+    };
+  }
+
+  function serviceFor(instagramProfile: unknown) {
+    const prisma = {
+      store: {
+        findUnique: jest.fn().mockResolvedValue(storeRow(instagramProfile)),
+      },
+    } as unknown as PrismaService;
+    return new StoresService(prisma);
+  }
+
+  it("publishes nothing when the seller has opted into nothing", async () => {
+    const service = serviceFor({
+      username: "market",
+      biography: "Instagram's words",
+      pictureUrl: "https://api.local/uploads/ig.jpg",
+      useBiography: false,
+      usePicture: false,
+    });
+
+    const result = await service.getPublicStore("market-store");
+
+    expect(result?.instagramProfile).toBeNull();
+    // And the seller's own branding is untouched.
+    expect(result?.bio).toBe("The seller's own description");
+    expect(result?.logoUrl).toBe("https://api.local/uploads/logo.jpg");
+  });
+
+  it("publishes only the field that was opted into", async () => {
+    const service = serviceFor({
+      username: "market",
+      biography: "Instagram's words",
+      pictureUrl: "https://api.local/uploads/ig.jpg",
+      useBiography: true,
+      usePicture: false,
+    });
+
+    const result = await service.getPublicStore("market-store");
+
+    expect(result?.instagramProfile).toEqual({
+      username: "market",
+      biography: "Instagram's words",
+      pictureUrl: null,
+    });
+    expect(result?.bio).toBe("The seller's own description");
+  });
+
+  it("publishes nothing for a field switched on that Instagram never gave", async () => {
+    const service = serviceFor({
+      username: "market",
+      biography: null,
+      pictureUrl: null,
+      useBiography: true,
+      usePicture: true,
+    });
+
+    const result = await service.getPublicStore("market-store");
+
+    expect(result?.instagramProfile).toBeNull();
+  });
+
+  it("never publishes follower counts or the Instagram display name", async () => {
+    const service = serviceFor({
+      username: "market",
+      biography: "Instagram's words",
+      pictureUrl: "https://api.local/uploads/ig.jpg",
+      useBiography: true,
+      usePicture: true,
+    });
+
+    const result = await service.getPublicStore("market-store");
+
+    expect(Object.keys(result?.instagramProfile ?? {}).sort()).toEqual([
+      "biography",
+      "pictureUrl",
+      "username",
+    ]);
+  });
+
+  it("publishes nothing when the seller has imported no profile", async () => {
+    const service = serviceFor(null);
+
+    const result = await service.getPublicStore("market-store");
+
+    expect(result?.instagramProfile).toBeNull();
+  });
+});

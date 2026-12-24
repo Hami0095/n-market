@@ -76,6 +76,30 @@ export class StoreAccessService {
     };
   }
 
+  /**
+   * Resolves a seller acting on their own store, with no delegated path.
+   *
+   * For endpoints where acting on someone else's behalf is not offered at all,
+   * rather than offered and then permission-checked. Asking for a permission
+   * that the owner path ignores would suggest a delegated route exists.
+   */
+  async resolveOwn(auth: { userId: string }): Promise<StoreAccess> {
+    const profile = await this.prisma.sellerProfile.findUnique({
+      where: { userId: auth.userId },
+      select: { id: true },
+    });
+    if (!profile) {
+      throw new ForbiddenException("A seller profile is required.");
+    }
+    const store = await this.firstStore(profile.id);
+    return {
+      storeId: store.id,
+      sellerProfileId: profile.id,
+      assisted: false,
+      grantId: null,
+    };
+  }
+
   /** Writes an audit entry when the actor was an admin under a grant. */
   async recordIfAssisted(
     access: StoreAccess,

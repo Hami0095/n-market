@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Patch,
   Post,
   Query,
   Res,
@@ -21,7 +22,9 @@ import { StoreAccessService } from "../delegation/store-access.service";
 import { InstagramService } from "./instagram.service";
 import {
   instagramImportSchema,
+  instagramProfilePreferencesSchema,
   type InstagramImportInput,
+  type InstagramProfilePreferencesInput,
 } from "./instagram.schema";
 
 /**
@@ -128,6 +131,89 @@ export class InstagramController {
       DelegatedPermission.STORE_CONTENT_MANAGE,
     );
     return this.instagram.disconnect(access.storeId);
+  }
+
+  /* -- Profile ------------------------------------------------------ */
+
+  /**
+   * The connection and whatever profile information was last imported.
+   *
+   * Carries no token and no app credentials, as with every endpoint here.
+   */
+  @Get("profile")
+  @UseGuards(AccessTokenGuard)
+  async profile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query("onBehalfOf") onBehalfOf?: string,
+  ) {
+    const access = await this.access.resolve(
+      user,
+      DelegatedPermission.STORE_CONTENT_MANAGE,
+      onBehalfOf,
+    );
+    return this.instagram.getProfileState(access.storeId);
+  }
+
+  /**
+   * Re-reads the profile from Instagram.
+   *
+   * Changes nothing the public sees: the seller's opt-in choices are carried
+   * over untouched, and the store's own branding is in a different table
+   * altogether.
+   */
+  @Post("profile/sync")
+  @HttpCode(200)
+  @UseGuards(AccessTokenGuard)
+  async syncProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query("onBehalfOf") onBehalfOf?: string,
+  ) {
+    const access = await this.access.resolve(
+      user,
+      DelegatedPermission.STORE_CONTENT_MANAGE,
+      onBehalfOf,
+    );
+    const profile = await this.instagram.syncProfile(access.storeId);
+    await this.access.recordIfAssisted(
+      access,
+      user.userId,
+      "instagram.profile.sync",
+      { username: profile.username },
+    );
+    return profile;
+  }
+
+  /**
+   * Turns the imported bio or photo on or off for the public page.
+   *
+   * Delegable like the rest of content management, and recorded when an
+   * administrator does it on a seller's behalf — what shows on a seller's own
+   * profile is exactly the kind of change they should be able to see who made.
+   */
+  @Patch("profile/preferences")
+  @UseGuards(AccessTokenGuard)
+  async setProfilePreferences(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(instagramProfilePreferencesSchema))
+    body: InstagramProfilePreferencesInput,
+    @Query("onBehalfOf") onBehalfOf?: string,
+  ) {
+    const access = await this.access.resolve(
+      user,
+      DelegatedPermission.STORE_CONTENT_MANAGE,
+      onBehalfOf,
+    );
+    const profile = await this.instagram.setProfilePreferences(
+      access.storeId,
+      body,
+    );
+    await this.access.recordIfAssisted(
+      access,
+      user.userId,
+      "instagram.profile.preferences",
+      { useBiography: profile.useBiography, usePicture: profile.usePicture },
+    );
+    return profile;
   }
 
   /** Pulls recent posts in. Everything arrives as pending, never published. */

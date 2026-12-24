@@ -9,9 +9,13 @@ import { mockSellerOrderDetails, mockSellerOrders } from "../mock/orders";
 /**
  * Seller order management.
  *
- * Not implemented in apps/api yet. Status changes are deliberately a server
- * action — the client asks for a transition and renders what the server
- * returns, so the order's real state is never inferred locally.
+ * Served by `GET/PATCH /seller/orders` in apps/api, scoped server-side to the
+ * authenticated seller's own store. The mock fallback stays for local work
+ * without an API running; it no longer stands in for a missing endpoint.
+ *
+ * Status changes are deliberately a server action — the client asks for a
+ * transition and renders what the server returns, so the order's real state is
+ * never inferred locally.
  */
 
 export function listOrders(
