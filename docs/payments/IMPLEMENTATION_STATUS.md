@@ -87,34 +87,63 @@ Updated 2026-12-24.
   lives in `BillingModule`.
 - 102 further tests: 76 unit, 26 integration against PostgreSQL.
 
+**Phases 5–7 — payouts, consent, reconciliation and notifications.** Same
+branch. Completed in one pass.
+
+- `docs/payments/ARCHITECTURE.md` (start here), `PROVIDER_INTEGRATION.md`,
+  `WEBHOOKS.md`, `SECURITY.md` and `REGULATORY_CONSTRAINTS.md`.
+- Migration `20261224230000_payouts_consent_events` — `seller_payouts`,
+  `saved_payment_methods`, `billing_consents`, `billing_events`. A payout
+  marked PAID without a provider reference, a confirmation time and a posting
+  behind it is refused by the database, as is a restated paid payout, an edited
+  consent record, a deleted billing event, and a card number in `last4`.
+- `SellerPayoutsService` — create, instruct, reconcile, fail. Instructing moves
+  the amount into settlement clearing and **does not** mark the seller paid;
+  the only path to PAID runs through asking the provider. There is no
+  `markPaid` method for anybody to call by mistake.
+- `ReconciliationService` — compares the ledger's receivable against what the
+  invoices say, per store and across the book. Reports only; it never adjusts,
+  because a job that corrected the books to agree with itself would hide the
+  fault it exists to find.
+- `BillingEventsService` — the audit trail and the notification queue in one
+  append-only table. Recording an event can never fail the operation it
+  describes.
+- `BillingConsentService` — version-aware. An agreement to last year's fee
+  schedule is not an agreement to this year's.
+- `BillingNotificationsService` — composes plain-words messages from events.
+  No transport is wired in, and it does not claim to have delivered anything.
+- `BillingSchedulerService` — weekly settlement, notification dispatch and a
+  nightly reconciliation check. Off unless `BILLING_SCHEDULER_ENABLED=true`.
+- `AdminBillingController` — the write side that had no routes: terms, draft,
+  issue, void, record, confirm, reject, reverse, run, reconcile, history.
+  `Role.ADMIN`, and the confirmer comes from the token.
+- `SellerTradingStatusService` — the credit limit, enforced at order placement
+  when `BILLING_CREDIT_ENFORCEMENT=block`. A blocked basket never tells the
+  buyer what the shop owes.
+- Three more read-only seller routes: payouts, consents and history.
+- 85 further tests: 65 unit, 20 integration against PostgreSQL.
+
 ## Not started
 
-| Phase | Work                                                      | Blocked on                                |
-| ----- | --------------------------------------------------------- | ----------------------------------------- |
-| 5     | Seller payouts, with a provider confirmation step         | No provider is approved for this corridor |
-| 6     | Online collection, saved payment methods, billing consent | Same                                      |
-| 7     | Reconciliation and billing notifications                  | Phases 5–6                                |
-| 8     | Seller-facing billing UI                                  | Nothing — the read API is live            |
+| Phase | Work                     | Blocked on                     |
+| ----- | ------------------------ | ------------------------------ |
+| 8     | Seller-facing billing UI | Nothing — the read API is live |
 
 ## Decisions still open
 
-1. **Nothing enforces the credit limit.** `SellerCreditService` reports a
-   seller's standing and nothing acts on it: an over-limit seller can still
-   take orders. Blocking them is a commercial decision about the marketplace,
-   not a detail of the billing code, and wiring it into checkout from the
-   billing module would make that decision silently. Needs a deliberate choice
-   about what over-limit _does_ — warn, stop new orders, or stop nothing.
+1. **Credit enforcement is built but switched off.**
+   `BILLING_CREDIT_ENFORCEMENT` defaults to `off`, so an over-limit seller
+   still trades. Set it to `block` to stop them or `warn` to log it. Somebody
+   commercial has to choose; the code no longer blocks that choice.
 
-2. **The weekly run is not scheduled.** `runWeek()` is a method and no timer
-   calls it, because a job that bills every seller on the platform is an
-   outward-facing action. Scheduling it needs `@nestjs/schedule` or an external
-   runner, and a decision about which. Until then a week is billed when an
-   operator bills it.
+2. **The scheduler is built but switched off.** `BILLING_SCHEDULER_ENABLED`
+   must be exactly `true`, and only on one instance. A job that bills every
+   seller must not start because somebody ran the API on a laptop.
 
-3. **There is no route that records or confirms a payment.** Both are
-   application services. An admin surface for them is the obvious next piece of
-   frontend work, and it needs its own `DelegatedPermission` and audit trail —
-   the same gap as returns.
+3. **No notification transport.** `BillingNotificationsService` composes the
+   messages and marks the events notified; nothing sends them. One call inside
+   `send` once a mail provider is configured. It does not pretend to have
+   delivered anything.
 
 4. **Returns have no route.** `FulfilmentService.recordReturn` reverses the fee
    correctly and is tested, but nothing can call it: a seller should not unwind

@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { LedgerDirection, SellerInvoiceStatus } from "@prisma/client";
 import type { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import type { BillingEventsService } from "./billing-events.service";
 import type { SellerBillingService } from "./seller-billing.service";
 import {
   InvoicingError,
@@ -161,13 +162,27 @@ function fakes(options: Options = {}) {
     $transaction: async <T>(work: (tx: unknown) => Promise<T>) => work(client),
   };
 
+  /**
+   * The audit trail. Collected so a test can assert that something was
+   * recorded, rather than only that it was not.
+   */
+  const recorded: Array<Record<string, unknown>> = [];
+  const events = {
+    record: async (input: Record<string, unknown>) => {
+      recorded.push(input);
+      return null;
+    },
+  };
+
   const billing = { ensureProfile: async () => profile };
 
   return {
     service: new SellerInvoicesService(
       prisma as unknown as PrismaService,
       billing as unknown as SellerBillingService,
+      events as unknown as BillingEventsService,
     ),
+    recorded,
     invoices,
     lines: () => lines,
   };
@@ -575,6 +590,7 @@ function positionFakes(
   return new SellerInvoicesService(
     prisma as unknown as PrismaService,
     { ensureProfile: async () => ({}) } as unknown as SellerBillingService,
+    { record: async () => null } as unknown as BillingEventsService,
   );
 }
 

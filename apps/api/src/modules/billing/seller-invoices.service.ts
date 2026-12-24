@@ -8,6 +8,7 @@ import {
   type SellerInvoiceLine,
 } from "@prisma/client";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import { BILLING_EVENT, BillingEventsService } from "./billing-events.service";
 import {
   assertPeriod,
   invoiceNumber,
@@ -49,6 +50,7 @@ export class SellerInvoicesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly billing: SellerBillingService,
+    private readonly events: BillingEventsService,
   ) {}
 
   /**
@@ -197,11 +199,28 @@ export class SellerInvoicesService {
         issuedAt.getTime() + invoice.profile.gracePeriodDays * 86_400_000,
       );
 
-      return tx.sellerInvoice.update({
+      const result = await tx.sellerInvoice.update({
         where: { id: invoice.id },
         data: { status: SellerInvoiceStatus.ISSUED, issuedAt, dueAt },
         include: { lines: true },
       });
+
+      // Recorded inside the transaction, so an invoice cannot be issued
+      // without the trail saying it was.
+      await this.events.record({
+        kind: BILLING_EVENT.INVOICE_ISSUED,
+        storeId: result.storeId,
+        occurredAt: issuedAt,
+        client: tx,
+        payload: {
+          number: result.number,
+          amountMinor: result.totalMinor,
+          periodStart: result.periodStart,
+          dueAt,
+        },
+      });
+
+      return result;
     });
   }
 
@@ -220,7 +239,7 @@ export class SellerInvoicesService {
     if (!input.reason.trim())
       throw new BadRequestException("Say why the invoice is being voided.");
 
-    return this.prisma.sellerInvoice.update({
+    const voided = await this.prisma.sellerInvoice.update({
       where: { id: input.invoiceId },
       data: {
         status: SellerInvoiceStatus.VOID,
@@ -229,6 +248,14 @@ export class SellerInvoicesService {
       },
       include: { lines: true },
     });
+
+    await this.events.record({
+      kind: BILLING_EVENT.INVOICE_VOIDED,
+      storeId: voided.storeId,
+      payload: { number: voided.number, reason: input.reason.trim() },
+    });
+
+    return voided;
   }
 
   /** A store's invoices, most recent period first. */

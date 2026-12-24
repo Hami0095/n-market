@@ -7,6 +7,7 @@ import {
 } from "@prisma/client";
 import type { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import type { LedgerService } from "../ledger/ledger.service";
+import type { BillingEventsService } from "./billing-events.service";
 import type { SellerBillingService } from "./seller-billing.service";
 import type { SellerInvoicesService } from "./seller-invoices.service";
 import { PaymentError, SellerPaymentsService } from "./seller-payments.service";
@@ -135,6 +136,18 @@ function fakes(options: Options = {}) {
     },
   };
 
+  /**
+   * The audit trail. Collected so a test can assert that something was
+   * recorded, rather than only that it was not.
+   */
+  const recorded: Array<Record<string, unknown>> = [];
+  const events = {
+    record: async (input: Record<string, unknown>) => {
+      recorded.push(input);
+      return null;
+    },
+  };
+
   const billing = { ensureProfile: async () => profile };
   const invoices = {};
 
@@ -144,7 +157,9 @@ function fakes(options: Options = {}) {
       ledger as unknown as LedgerService,
       billing as unknown as SellerBillingService,
       invoices as unknown as SellerInvoicesService,
+      events as unknown as BillingEventsService,
     ),
+    recorded,
     payments,
     allocations,
     posted,

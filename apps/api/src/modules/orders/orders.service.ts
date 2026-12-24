@@ -7,6 +7,7 @@ import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import { asDecimal, splitAcrossSellers } from "./seller-split";
 import { configuredCommissionPerUnitMinor } from "../commissions/commission-policy";
+import { SellerTradingStatusService } from "../billing/seller-trading-status.service";
 import { CheckoutService } from "../checkout/checkout.service";
 
 type StoreRef = {
@@ -97,6 +98,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly checkout: CheckoutService,
+    private readonly trading: SellerTradingStatusService,
   ) {}
 
   async placeOrder(
@@ -147,6 +149,19 @@ export class OrdersService {
       commissionPerUnitMinor,
     });
     const storeIds = shares.map((share) => share.storeId);
+
+    // Refused before anything is written, and before any stock is touched.
+    // Off unless BILLING_CREDIT_ENFORCEMENT is set to "block", so a platform
+    // that has not made this decision keeps trading. The reason is
+    // deliberately vague about money: a shopper has no business being told
+    // what a shop owes.
+    const blocked = await this.trading.blocked(storeIds);
+    if (blocked.length)
+      throw new BadRequestException(
+        blocked.length === 1
+          ? blocked[0].reason
+          : "Some shops in your basket are not taking orders at the moment. Please remove them and try again.",
+      );
     // The order's own fee figure is the sum of what each charge keeps, so the
     // order and its payments cannot disagree about what the platform earned.
     const platformFee = Number(

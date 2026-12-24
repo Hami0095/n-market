@@ -10,6 +10,7 @@ import {
 } from "@prisma/client";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
 import { LedgerService } from "../ledger/ledger.service";
+import { BILLING_EVENT, BillingEventsService } from "./billing-events.service";
 import { SellerBillingService } from "./seller-billing.service";
 import { SellerInvoicesService } from "./seller-invoices.service";
 
@@ -48,6 +49,7 @@ export class SellerPaymentsService {
     private readonly ledger: LedgerService,
     private readonly billing: SellerBillingService,
     private readonly invoices: SellerInvoicesService,
+    private readonly events: BillingEventsService,
   ) {}
 
   /**
@@ -107,6 +109,17 @@ export class SellerPaymentsService {
         }));
 
       await this.writeAllocations(tx, payment, allocations);
+
+      await this.events.record({
+        kind: BILLING_EVENT.PAYMENT_RECORDED,
+        storeId: input.storeId,
+        client: tx,
+        payload: {
+          reference: payment.reference,
+          amountMinor: payment.amountMinor,
+          method: payment.method,
+        },
+      });
 
       return tx.sellerPayment.findUniqueOrThrow({
         where: { id: payment.id },
@@ -210,7 +223,7 @@ export class SellerPaymentsService {
         tx,
       );
 
-      return tx.sellerPayment.update({
+      const result = await tx.sellerPayment.update({
         where: { id: payment.id },
         data: {
           status: SellerPaymentStatus.CONFIRMED,
@@ -220,6 +233,21 @@ export class SellerPaymentsService {
         },
         include: { allocations: true },
       });
+
+      await this.events.record({
+        kind: BILLING_EVENT.PAYMENT_CONFIRMED,
+        storeId: payment.storeId,
+        actorId: input.confirmedBy,
+        occurredAt: confirmedAt,
+        client: tx,
+        payload: {
+          reference: payment.reference,
+          amountMinor: payment.amountMinor,
+          method: payment.method,
+        },
+      });
+
+      return result;
     }, TRANSACTION_LIMITS);
   }
 
@@ -248,7 +276,7 @@ export class SellerPaymentsService {
         `Payment ${payment.reference} is confirmed. Reverse the posting and record a correction rather than rejecting it.`,
       );
 
-    return this.prisma.sellerPayment.update({
+    const rejected = await this.prisma.sellerPayment.update({
       where: { id: payment.id },
       data: {
         status: SellerPaymentStatus.REJECTED,
@@ -257,6 +285,18 @@ export class SellerPaymentsService {
       },
       include: { allocations: true },
     });
+
+    await this.events.record({
+      kind: BILLING_EVENT.PAYMENT_REJECTED,
+      storeId: payment.storeId,
+      payload: {
+        reference: payment.reference,
+        amountMinor: payment.amountMinor,
+        reason: input.reason.trim(),
+      },
+    });
+
+    return rejected;
   }
 
   /**
@@ -293,6 +333,16 @@ export class SellerPaymentsService {
       idempotencyKey: `settlement:payment:reversed:${payment.id}`,
       occurredAt: input.occurredAt ?? new Date(),
       reason: `payment from seller (${payment.reference}) — ${input.reason.trim()}`,
+    });
+
+    await this.events.record({
+      kind: BILLING_EVENT.PAYMENT_REVERSED,
+      storeId: payment.storeId,
+      payload: {
+        reference: payment.reference,
+        amountMinor: payment.amountMinor,
+        reason: input.reason.trim(),
+      },
     });
 
     this.logger.warn(

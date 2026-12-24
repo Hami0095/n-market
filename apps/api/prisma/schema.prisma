@@ -1143,9 +1143,11 @@ model LedgerTransaction {
   reverses   LedgerTransaction? @relation("LedgerReversal", fields: [reversesId], references: [id])
   reversedBy LedgerTransaction? @relation("LedgerReversal")
 
-  entries       LedgerEntry[]
-  invoiceLines  SellerInvoiceLine[]
-  sellerPayment SellerPayment?
+  entries        LedgerEntry[]
+  invoiceLines   SellerInvoiceLine[]
+  sellerPayment  SellerPayment?
+  payoutClearing SellerPayout?       @relation("PayoutClearing")
+  payoutPaid     SellerPayout?       @relation("PayoutPaid")
 
   @@index([kind, occurredAt])
   @@index([occurredAt])
@@ -1229,8 +1231,11 @@ model SellerBillingProfile {
 
   invoices  SellerInvoice[]
   payments  SellerPayment[]
-  createdAt DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime        @updatedAt @db.Timestamptz(3)
+  payouts   SellerPayout[]
+  methods   SavedPaymentMethod[]
+  consents  BillingConsent[]
+  createdAt DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime             @updatedAt @db.Timestamptz(3)
 
   @@map("seller_billing_profiles")
 }
@@ -1461,4 +1466,192 @@ model Settlement {
   @@unique([periodStart, periodEnd, currency])
   @@index([status])
   @@map("settlements")
+}
+
+// ---------------------------------------------------------------------------
+// Payouts, stored instruments, consent and the billing audit trail
+//
+// A payout is money leaving the platform towards a seller. It is marked paid
+// only when the provider says so — never because the instruction was accepted.
+// See docs/payments/PROVIDER_INTEGRATION.md and docs/payments/SECURITY.md.
+// ---------------------------------------------------------------------------
+
+enum SellerPayoutStatus {
+  /// Created, nothing sent to a provider yet.
+  PENDING
+  /// The provider accepted the instruction. This is **not** paid.
+  INSTRUCTED
+  /// The provider confirmed the money reached the seller.
+  PAID
+  FAILED
+  /// Instructed, then withdrawn before the provider acted on it.
+  CANCELLED
+}
+
+/// Money going out to a seller, and how far along it is.
+///
+/// Distinct from SellerPayment, which is money coming *in*. Under cash on
+/// delivery this platform owes sellers nothing, so nothing creates one of
+/// these yet; the model and its postings exist so that the day the platform
+/// does collect a buyer's money, paying it on is a solved problem rather than
+/// a scramble.
+model SellerPayout {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  storeId   String               @db.Uuid
+
+  reference   String             @unique @db.VarChar(64)
+  status      SellerPayoutStatus @default(PENDING)
+  currency    String             @db.VarChar(3)
+  /// Always positive. Direction is the model, not the sign.
+  amountMinor BigInt             @db.BigInt
+
+  /// Which provider, and its handles. Never a bank account number: the
+  /// provider holds those, and this platform deliberately does not.
+  providerName        String? @db.VarChar(64)
+  providerRecipientId String? @db.VarChar(128)
+  providerReference   String? @db.VarChar(128)
+  /// LOCAL_BANK or WIRE, as the provider's capabilities declared it.
+  rail                String? @db.VarChar(32)
+
+  instructedAt  DateTime? @db.Timestamptz(3)
+  /// Set only on authoritative provider confirmation. Nothing else writes it.
+  confirmedAt   DateTime? @db.Timestamptz(3)
+  failedAt      DateTime? @db.Timestamptz(3)
+  failureReason String?   @db.Text
+  cancelledAt   DateTime? @db.Timestamptz(3)
+
+  /// The posting that moved the amount into settlement clearing when the
+  /// instruction was accepted.
+  clearingTransactionId String?            @unique @db.Uuid
+  clearingTransaction   LedgerTransaction? @relation("PayoutClearing", fields: [clearingTransactionId], references: [id], onDelete: Restrict)
+  /// The posting that cleared it out again once the provider confirmed.
+  paidTransactionId     String?            @unique @db.Uuid
+  paidTransaction       LedgerTransaction? @relation("PayoutPaid", fields: [paidTransactionId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([storeId, status])
+  @@map("seller_payouts")
+}
+
+enum SavedPaymentMethodStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+/// A reference to an instrument a provider holds on a seller's behalf.
+///
+/// **This table holds no credentials.** No card number, no CVV, no account
+/// number, no IBAN. Only the provider's token, and the display scraps a person
+/// needs to recognise which instrument is which — a brand and four digits,
+/// which are not a credential and cannot be used to charge anything.
+///
+/// Nothing writes to it yet: no provider is approved for collecting from
+/// sellers in this corridor, so there is no instrument to tokenise.
+model SavedPaymentMethod {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  storeId   String               @db.Uuid
+
+  provider         String @db.VarChar(64)
+  /// The provider's token. Useless on its own and not a credential, but still
+  /// never logged.
+  providerMethodId String @db.VarChar(128)
+
+  /// Display only. "VISA", "4242" — enough to tell two cards apart.
+  brand       String? @db.VarChar(32)
+  last4       String? @db.VarChar(4)
+  expiryMonth Int?
+  expiryYear  Int?
+
+  status    SavedPaymentMethodStatus @default(ACTIVE)
+  isDefault Boolean                  @default(false)
+  revokedAt DateTime?                @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([provider, providerMethodId])
+  @@index([storeId, status])
+  @@map("saved_payment_methods")
+}
+
+enum BillingConsentKind {
+  /// Agreement to the platform's commission and delivery fees.
+  FEE_SCHEDULE
+  /// Agreement that unpaid dues may be carried and collected.
+  SETTLEMENT_TERMS
+  /// Permission to charge a stored instrument without asking each time.
+  RECURRING_CHARGE
+}
+
+/// A record that a seller agreed to something, and to which version of it.
+///
+/// Immutable: consent withdrawn is a new row, not an edit. Being able to show
+/// *what* a seller agreed to and *when* is the whole value of the record, and
+/// a mutable one shows only what somebody last typed.
+model BillingConsent {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  storeId   String               @db.Uuid
+
+  kind            BillingConsentKind
+  /// Which version of the document was agreed to. Without it the record says
+  /// somebody agreed to something nobody can now produce.
+  documentVersion String             @db.VarChar(32)
+
+  acceptedAt  DateTime  @db.Timestamptz(3)
+  /// Withdrawal is recorded here rather than by deleting the row.
+  withdrawnAt DateTime? @db.Timestamptz(3)
+
+  /// Who accepted, as a user id. Not a relation: the record must survive the
+  /// deletion of the account it names.
+  acceptedBy String? @db.Uuid
+  /// Kept for evidential value. Personal data, so it is never rendered to
+  /// another seller and never leaves the server in a response.
+  ipAddress  String? @db.VarChar(64)
+  userAgent  String? @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([storeId, kind])
+  @@map("billing_consents")
+}
+
+/// Something that happened to a seller's billing, recorded as it happened.
+///
+/// The audit trail and the notification queue in one. Append-only: a billing
+/// history that can be edited is not a history. `notifiedAt` is set when a
+/// message about the event went out, which is what stops one being sent twice.
+model BillingEvent {
+  id      String  @id @default(uuid()) @db.Uuid
+  storeId String? @db.Uuid
+
+  /// e.g. INVOICE_ISSUED, PAYMENT_CONFIRMED, PAYOUT_FAILED. Free-form by
+  /// design, like a ledger transaction's kind: the audit trail does not need a
+  /// catalogue of every business event to stay truthful.
+  kind       String   @db.VarChar(64)
+  occurredAt DateTime @db.Timestamptz(3)
+  /// What happened, in enough detail to explain it later. Never a credential,
+  /// and never a token.
+  payload    Json?
+
+  /// Who caused it, where a person did. Null for the weekly run.
+  actorId String? @db.Uuid
+
+  /// When a notification about this went out. Null means nothing was sent.
+  notifiedAt DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([storeId, occurredAt])
+  @@index([kind, occurredAt])
+  @@index([notifiedAt])
+  @@map("billing_events")
 }

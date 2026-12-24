@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { SellerBillingStatus, SettlementRunStatus } from "@prisma/client";
 import type { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import type { BillingEventsService } from "./billing-events.service";
 import type { SellerInvoicesService } from "./seller-invoices.service";
 import { SettlementRunService } from "./settlement-run.service";
 
@@ -109,11 +110,25 @@ function fakes(options: Options = {}) {
     },
   };
 
+  /**
+   * The audit trail. Collected so a test can assert that something was
+   * recorded, rather than only that it was not.
+   */
+  const recorded: Array<Record<string, unknown>> = [];
+  const events = {
+    record: async (input: Record<string, unknown>) => {
+      recorded.push(input);
+      return null;
+    },
+  };
+
   return {
     service: new SettlementRunService(
       prisma as unknown as PrismaService,
       invoices as unknown as SellerInvoicesService,
+      events as unknown as BillingEventsService,
     ),
+    recorded,
     settlements,
     invoiceUpdates,
     issued,

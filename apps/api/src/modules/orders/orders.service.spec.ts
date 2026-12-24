@@ -1,5 +1,6 @@
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import type { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import type { SellerTradingStatusService } from "../billing/seller-trading-status.service";
 import type { CheckoutService, PricedLine } from "../checkout/checkout.service";
 import { OrdersService } from "./orders.service";
 
@@ -40,7 +41,11 @@ function line(storeId: string, unitPrice: number, quantity = 1): PricedLine {
   };
 }
 
-function build(lines: PricedLine[], deliveryFee = 250) {
+function build(
+  lines: PricedLine[],
+  deliveryFee = 250,
+  blockedStores: string[] = [],
+) {
   const created: Record<string, unknown>[] = [];
   const items: Record<string, unknown>[] = [];
   const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
@@ -117,7 +122,26 @@ function build(lines: PricedLine[], deliveryFee = 250) {
     })),
   } as unknown as CheckoutService;
 
-  return { service: new OrdersService(prisma, checkout), created, items, tx };
+  /**
+   * The credit gate. Allows everything by default, because enforcement is off
+   * unless a deployment opts in; the tests that care set `blockedStores`.
+   */
+  const trading = {
+    blocked: async (storeIds: readonly string[]) =>
+      storeIds
+        .filter((storeId) => blockedStores.includes(storeId))
+        .map((storeId) => ({
+          storeId,
+          reason: "This shop is not taking orders at the moment.",
+        })),
+  } as unknown as SellerTradingStatusService;
+
+  return {
+    service: new OrdersService(prisma, checkout, trading),
+    created,
+    items,
+    tx,
+  };
 }
 
 /**
@@ -291,5 +315,73 @@ describe("placeOrder", () => {
     expect(created).toHaveLength(2);
     expect(created[0].amount).toBe("500.00");
     expect(created[1].amount).toBe("50.00");
+  });
+});
+
+describe("placeOrder and a seller's credit standing", () => {
+  const basket = () => [line("store-a", 1000), line("store-b", 500)];
+
+  const checkoutInput = {
+    fullName: "A Buyer",
+    phone: "+923001234567",
+    email: null,
+    addressLine1: "1 Example Road",
+    addressLine2: null,
+    city: "Lahore",
+    province: "Punjab",
+    postalCode: null,
+    deliveryInstructions: null,
+    paymentMethod: "COD",
+  };
+
+  it("places the order when no seller is blocked", async () => {
+    // Enforcement is off by default, so this is the ordinary path.
+    const { service } = build(basket());
+
+    await expect(
+      service.placeOrder("buyer-1", {
+        lines: [{ productId: "p1", variantId: null, quantity: 1 }],
+        checkout: checkoutInput,
+      }),
+    ).resolves.toBeDefined();
+  });
+
+  it("refuses the basket before writing anything when a seller is blocked", async () => {
+    // Checked before the transaction, so no stock is reserved and no order
+    // row exists for a sale that is not going to happen.
+    const { service, created } = build(basket(), 250, ["store-a"]);
+
+    await expect(
+      service.placeOrder("buyer-1", {
+        lines: [{ productId: "p1", variantId: null, quantity: 1 }],
+        checkout: checkoutInput,
+      }),
+    ).rejects.toThrow(/not taking orders/);
+
+    expect(created).toHaveLength(0);
+  });
+
+  it("does not tell the buyer what the shop owes", async () => {
+    // A shopper has no business being handed another business's financial
+    // position, so the message says nothing about money.
+    const { service } = build(basket(), 250, ["store-a"]);
+
+    await expect(
+      service.placeOrder("buyer-1", {
+        lines: [{ productId: "p1", variantId: null, quantity: 1 }],
+        checkout: checkoutInput,
+      }),
+    ).rejects.toThrow(/^(?!.*(owes|limit|PKR|outstanding)).*$/);
+  });
+
+  it("names the problem once when several shops are blocked", async () => {
+    const { service } = build(basket(), 250, ["store-a", "store-b"]);
+
+    await expect(
+      service.placeOrder("buyer-1", {
+        lines: [{ productId: "p1", variantId: null, quantity: 1 }],
+        checkout: checkoutInput,
+      }),
+    ).rejects.toThrow(/Some shops in your basket/);
   });
 });

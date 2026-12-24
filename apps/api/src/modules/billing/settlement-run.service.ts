@@ -11,6 +11,7 @@ import {
   lastCompleteWeek,
   type BillingPeriod,
 } from "./billing-period";
+import { BILLING_EVENT, BillingEventsService } from "./billing-events.service";
 import { SellerInvoicesService } from "./seller-invoices.service";
 
 export type SettlementRunResult = {
@@ -43,6 +44,7 @@ export class SettlementRunService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly invoices: SellerInvoicesService,
+    private readonly events: BillingEventsService,
   ) {}
 
   /**
@@ -152,6 +154,19 @@ export class SettlementRunService {
         storeCount: profiles.length,
         invoiceCount,
         billedMinor,
+      },
+    });
+
+    await this.events.record({
+      kind: BILLING_EVENT.SETTLEMENT_RUN_COMPLETED,
+      // Platform-wide, so no storeId: this is one event about the run, not one
+      // per seller. The sellers get their own INVOICE_ISSUED events.
+      payload: {
+        settlementId: completed.id,
+        periodStart: period.start,
+        invoiceCount,
+        billedMinor,
+        failures: failures.length,
       },
     });
 

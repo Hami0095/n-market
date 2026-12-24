@@ -9,8 +9,11 @@ import { StoreAccessService } from "../delegation/store-access.service";
 import type { CreditAssessment } from "./credit-standing";
 import { SellerBillingService } from "./seller-billing.service";
 import { SellerCreditService } from "./seller-credit.service";
+import { BillingConsentService } from "./billing-consent.service";
+import { BillingEventsService } from "./billing-events.service";
 import type { PaymentWithAllocations } from "./seller-payments.service";
 import { SellerPaymentsService } from "./seller-payments.service";
+import { SellerPayoutsService } from "./seller-payouts.service";
 import {
   SellerInvoicesService,
   type InvoiceWithLines,
@@ -38,6 +41,9 @@ export class SellerBillingController {
     private readonly invoices: SellerInvoicesService,
     private readonly payments: SellerPaymentsService,
     private readonly credit: SellerCreditService,
+    private readonly payouts: SellerPayoutsService,
+    private readonly consent: BillingConsentService,
+    private readonly events: BillingEventsService,
     private readonly access: StoreAccessService,
   ) {}
 
@@ -97,6 +103,68 @@ export class SellerBillingController {
     const { storeId } = await this.access.resolveOwn(user);
     const payments = await this.payments.list(storeId);
     return payments.map(toPayment);
+  }
+
+  /**
+   * Payouts to this seller.
+   *
+   * Empty today: under cash on delivery the courier hands the buyer's money
+   * straight to the seller, so the platform holds none of it and owes nothing.
+   * The endpoint exists so the screen does not have to special-case a feature
+   * that is coming.
+   */
+  @Get("payouts")
+  async listPayouts(@CurrentUser() user: AuthenticatedUser) {
+    const { storeId } = await this.access.resolveOwn(user);
+    const payouts = await this.payouts.list(storeId);
+
+    return payouts.map((payout) => ({
+      reference: payout.reference,
+      status: payout.status,
+      currency: payout.currency,
+      amountMinor: payout.amountMinor.toString(),
+      rail: payout.rail,
+      instructedAt: payout.instructedAt?.toISOString() ?? null,
+      // Only ever set on provider confirmation. A seller reading this can
+      // trust that "paid" means paid.
+      confirmedAt: payout.confirmedAt?.toISOString() ?? null,
+      failureReason: payout.failureReason,
+    }));
+  }
+
+  /** What this seller has agreed to, and which version of it. */
+  @Get("consents")
+  async listConsents(@CurrentUser() user: AuthenticatedUser) {
+    const { storeId } = await this.access.resolveOwn(user);
+    const consents = await this.consent.history(storeId);
+
+    // The IP address and user agent are deliberately not returned. They are
+    // held as evidence, not as something to display back.
+    return consents.map((row) => ({
+      kind: row.kind,
+      documentVersion: row.documentVersion,
+      acceptedAt: row.acceptedAt.toISOString(),
+      withdrawnAt: row.withdrawnAt?.toISOString() ?? null,
+    }));
+  }
+
+  /**
+   * This account's billing history.
+   *
+   * The same trail staff see, minus who did what: a seller needs to know their
+   * statement was issued and their payment confirmed, not which member of
+   * staff pressed the button.
+   */
+  @Get("history")
+  async history(@CurrentUser() user: AuthenticatedUser) {
+    const { storeId } = await this.access.resolveOwn(user);
+    const events = await this.events.history(storeId, 50);
+
+    return events.map((event) => ({
+      kind: event.kind,
+      occurredAt: event.occurredAt.toISOString(),
+      payload: event.payload,
+    }));
   }
 
   @Get("invoices/:number")
