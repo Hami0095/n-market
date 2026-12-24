@@ -507,14 +507,21 @@ model Order {
 }
 
 model SellerOrder {
-  id       String      @id @default(uuid()) @db.Uuid
-  orderId  String      @db.Uuid
-  order    Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  storeId  String      @db.Uuid
-  status   OrderStatus @default(PENDING)
-  shipment Shipment?
-  payment  Payment?
-  items    OrderItem[]
+  id          String      @id @default(uuid()) @db.Uuid
+  orderId     String      @db.Uuid
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  storeId     String      @db.Uuid
+  status      OrderStatus @default(PENDING)
+  /// When the seller closed the order out, after delivery.
+  ///
+  /// Has no financial effect: the platform earned its fee on delivery, and
+  /// closing is the seller acknowledging the order is done with. Stored
+  /// because "delivered" and "closed" are both FULFILLED, and the portal
+  /// shows them as different stages.
+  completedAt DateTime?   @db.Timestamptz(3)
+  shipment    Shipment?
+  payment     Payment?
+  items       OrderItem[]
 
   @@index([storeId, status])
   @@map("seller_orders")

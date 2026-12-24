@@ -128,22 +128,27 @@ export class CommissionsService {
       return null;
     }
 
-    const receivable = await this.ledger.ensureAccount(
-      {
-        code: "SELLER_RECEIVABLE",
-        currency: owed.currency,
-        storeId: owed.storeId,
-      },
-      client,
-    );
+    // Resolved on the base connection, deliberately not inside `client`.
+    //
+    // An account is reference data, not part of the financial event: one
+    // created for a posting that then rolls back is an empty row with no
+    // entries, which states nothing. Creating them inside the caller's
+    // transaction would instead add up to six round trips to a path that is
+    // holding a row lock, and against a remote database that is enough to
+    // exceed the transaction timeout — which is how this was found.
+    const receivable = await this.ledger.ensureAccount({
+      code: "SELLER_RECEIVABLE",
+      currency: owed.currency,
+      storeId: owed.storeId,
+    });
 
     const credits: PostingLine[] = [];
 
     if (owed.commissionMinor > 0) {
-      const commissionRevenue = await this.ledger.ensureAccount(
-        { code: "COMMISSION_REVENUE", currency: owed.currency },
-        client,
-      );
+      const commissionRevenue = await this.ledger.ensureAccount({
+        code: "COMMISSION_REVENUE",
+        currency: owed.currency,
+      });
       credits.push({
         accountId: commissionRevenue.id,
         direction: LedgerDirection.CREDIT,
@@ -152,10 +157,10 @@ export class CommissionsService {
     }
 
     if (owed.deliveryMinor > 0) {
-      const deliveryRevenue = await this.ledger.ensureAccount(
-        { code: "DELIVERY_REVENUE", currency: owed.currency },
-        client,
-      );
+      const deliveryRevenue = await this.ledger.ensureAccount({
+        code: "DELIVERY_REVENUE",
+        currency: owed.currency,
+      });
       credits.push({
         accountId: deliveryRevenue.id,
         direction: LedgerDirection.CREDIT,

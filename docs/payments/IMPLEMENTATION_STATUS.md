@@ -30,6 +30,22 @@ Updated 2026-12-24.
   goods, in place of basis points.
 - 69 further tests.
 
+**Phase 2a — the seller orders API.** Same branch.
+
+- `docs/payments/FULFILMENT.md` — the stage ladder, the API, the authorisation
+  model, and the two defects running it end to end exposed.
+- Migration `20261224180000_seller_order_completed_at` — one nullable column,
+  so "delivered" and "closed" can be told apart.
+- `apps/api/src/modules/fulfilment/` — `seller-order-stage.ts` (pure),
+  `SellerOrdersService` (the seller's view of their own orders) and
+  `SellerOrdersController` (`GET`/`GET :reference`/`PATCH :reference/status`).
+- `StoreAccessService.resolveOwn`, for endpoints that offer no delegated path.
+- `sellerOrderStatusChangeSchema` in `@marketplace/validation/commerce`.
+- 83 further tests, plus one end-to-end run against the live API and database:
+  an order placed, taken through all five transitions, refused when skipped and
+  when repeated, and a real `COMMISSION_EARNED` posting of PKR 3 commission and
+  PKR 200 delivery against a PKR 203 platform fee. Test data removed afterwards.
+
 ## Not started
 
 | Phase | Work                                                                                                                                  | Blocked on                                |
@@ -44,30 +60,39 @@ Updated 2026-12-24.
 
 ## Decisions still open
 
-1. **Nothing can confirm a delivery yet.** `FulfilmentService.confirmDelivery`
-   is written, tested and atomic with its ledger posting, but it has no HTTP
-   route: the seller orders API has never been built and the seller portal's
-   orders screen reads mock data. Until that exists, commission does not
-   accrue in practice. This is the single most important remaining gap.
+1. **Returns have no route.** `FulfilmentService.recordReturn` reverses the fee
+   correctly and is tested, but nothing can call it: a seller should not unwind
+   a bill they are the one paying, so it needs a support or admin surface that
+   does not exist yet.
 
-2. **The delivery fee.** The platform currently keeps all of it
+2. **A delegated admin cannot touch orders.** `onBehalfOf` is refused on the
+   seller orders endpoints, because confirming a delivery creates a charge
+   against the seller. Allowing it needs its own `DelegatedPermission` value
+   and its own audit trail.
+
+3. **The buyer-facing order mapper rounds money to whole rupees.**
+   `orders.service.ts` renders `Math.round(amount)`; the seller view is exact
+   to the paisa. Pre-existing, and changing it changes what the marketplace
+   renders, so it was left alone.
+
+4. **The delivery fee.** The platform currently keeps all of it
    (`platformFee = commission + deliveryShare`). The brief does not say. It is
    posted to its own revenue account so it can be split later without
    restating anything.
 
-3. **The two existing orders.** They predate the ledger. Whether they are
+5. **The two existing orders.** They predate the ledger. Whether they are
    billable at all is a business decision, not a migration detail, so no
    backfill has been written.
 
-4. **The three dead tables.** `SellerLedger`, `Commission` and `Settlement`
+6. **The three dead tables.** `SellerLedger`, `Commission` and `Settlement`
    hold no rows and are referenced by no code. They are superseded by the
    ledger and should be dropped, but in their own reviewable migration rather
    than inside this one.
 
-5. **`SellerOrder` has no foreign key to `Store`.** Ledger accounts carry a
+7. **`SellerOrder` has no foreign key to `Store`.** Ledger accounts carry a
    bare `storeId` to match. Adding the relation would be an improvement and is
    not urgent.
 
-6. **No payment provider is approved for the PK corridor.** Until one is,
+8. **No payment provider is approved for the PK corridor.** Until one is,
    online collection and payouts cannot be built, only designed. See
    `docs/architecture/integration-architecture.md`.

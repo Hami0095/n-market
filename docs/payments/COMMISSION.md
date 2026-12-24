@@ -115,13 +115,12 @@ that the platform billed and then unbilled, not a history where the charge
 never existed. Returning an order that was never delivered is refused, and
 returning one that was never billed posts nothing.
 
-## 7. What is not here
+## 7. How a delivery is confirmed
 
-The trigger is an application service with **no HTTP route**. The seller orders
-API does not exist — the seller portal's orders screen still reads mock data —
-so nothing can currently call `confirmDelivery` from outside the process.
-Giving it a route now would mean guessing the read model that route has to
-return.
+Through `PATCH /v1/seller/orders/:reference/status`, by the seller who owns the
+order, as the last step of a six-stage ladder. See `FULFILMENT.md` for the
+stages, the authorisation model and why `onBehalfOf` is not accepted there.
 
-That is the next piece of work, and it is the one thing standing between this
-and commission actually accruing. See `IMPLEMENTATION_STATUS.md`.
+Commission now accrues in practice: a delivery confirmed through that endpoint
+posts `COMMISSION_EARNED` in the same transaction that marks the order
+delivered.

@@ -14,6 +14,8 @@ import {
  */
 const minor = (value: bigint | undefined): string => String(value);
 
+type AccountLookup = { code: string; joinedTransaction: boolean };
+
 const STORE = "11111111-1111-1111-1111-111111111111";
 const SELLER_ORDER = "22222222-2222-2222-2222-222222222222";
 
@@ -58,13 +60,19 @@ function fakes(sellerOrder: SellerOrderDouble = {}) {
     },
   };
 
+  const accountLookups: AccountLookup[] = [];
+
   const ledger = {
-    ensureAccount: async (input: {
-      code: string;
-      storeId?: string | null;
-    }) => ({
-      id: `account:${input.code}:${input.storeId ?? "platform"}`,
-    }),
+    ensureAccount: async (
+      input: { code: string; storeId?: string | null },
+      client?: unknown,
+    ) => {
+      accountLookups.push({
+        code: input.code,
+        joinedTransaction: client !== undefined,
+      });
+      return { id: `account:${input.code}:${input.storeId ?? "platform"}` };
+    },
     post: async (request: PostingRequest) => {
       posted.push(request);
       return { id: "posted-1", entries: [] };
@@ -88,6 +96,9 @@ function fakes(sellerOrder: SellerOrderDouble = {}) {
     service,
     posted,
     reversed,
+    accountLookups,
+    /** Stands in for a caller's open transaction. */
+    tx: prisma as unknown as never,
     setEarned: (id: string | null) =>
       (existingEarned = id === null ? null : { id }),
   };
@@ -231,6 +242,21 @@ describe("CommissionsService.recordEarnedOnDelivery", () => {
     );
     expect(credits).toHaveLength(1);
     expect(credits[0].accountId).toBe("account:DELIVERY_REVENUE:platform");
+  });
+
+  it("resolves its accounts outside the caller's transaction", async () => {
+    // An account is reference data: one created for a posting that then rolls
+    // back is an empty row stating nothing. Creating them inside the caller's
+    // transaction instead adds round trips to a path holding a row lock, and
+    // against a remote database that exceeded the transaction timeout.
+    const { service, accountLookups, tx } = fakes({ platformFee: 51 });
+
+    await service.recordEarnedOnDelivery(SELLER_ORDER, new Date(), tx);
+
+    expect(accountLookups).not.toHaveLength(0);
+    expect(
+      accountLookups.every((lookup) => lookup.joinedTransaction === false),
+    ).toBe(true);
   });
 
   it("posts nothing at all when the seller owes nothing", async () => {

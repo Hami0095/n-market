@@ -1,18 +1,23 @@
 import { Module } from "@nestjs/common";
+import { AuthModule } from "../auth/auth.module";
 import { CommissionsModule } from "../commissions/commissions.module";
+import { DelegationModule } from "../delegation/delegation.module";
 import { FulfilmentService } from "./fulfilment.service";
+import { SellerOrdersController } from "./seller-orders.controller";
+import { SellerOrdersService } from "./seller-orders.service";
 
 /**
  * Moving a seller's part of an order through its lifecycle.
  *
- * No controller yet. The seller orders API does not exist — the seller portal
- * still reads mock data for its orders screen — so this exposes the transition
- * as an application service and nothing more. Giving it a route now would mean
- * guessing the read model that route has to return.
+ * `FulfilmentService` owns the stage machine and is the only thing that writes
+ * a stage change; `SellerOrdersService` is the seller's view of their orders
+ * and delegates every write to it. The controller exposes the seller's own
+ * orders and nothing else — a return is a support action, so it has no route.
  */
 @Module({
-  imports: [CommissionsModule],
-  providers: [FulfilmentService],
-  exports: [FulfilmentService],
+  imports: [AuthModule, CommissionsModule, DelegationModule],
+  controllers: [SellerOrdersController],
+  providers: [FulfilmentService, SellerOrdersService],
+  exports: [FulfilmentService, SellerOrdersService],
 })
 export class FulfilmentModule {}
