@@ -97,6 +97,18 @@ const definitions = [
       "confirms, so the amount sits here in between rather than being removed " +
       "from what the platform owes.",
   },
+  {
+    code: "SELLER_DEBT_WRITE_OFF",
+    kind: LedgerAccountKind.EXPENSE,
+    normal: LedgerDirection.DEBIT,
+    scope: LEDGER_ACCOUNT_SCOPE.PLATFORM,
+    name: "Seller debt written off",
+    purpose:
+      "A seller debt the platform has given up on. Clears the receivable " +
+      "against an expense rather than against cash, because the platform never " +
+      "received the money and a write-off recorded as a receipt would overstate " +
+      "what it holds.",
+  },
 ] as const satisfies readonly LedgerAccountDefinition[];
 
 export type LedgerAccountCode = (typeof definitions)[number]["code"];

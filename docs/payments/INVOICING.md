@@ -66,8 +66,8 @@ Financial history is never deleted.
 ## Carried-forward dues
 
 Unpaid dues are carried, not written off. `carriedForwardMinor` is the sum of
-`totalMinor` over this store's **earlier issued** invoices, and the table
-enforces
+each **earlier issued invoice's own charge** (`subtotalMinor`), less what
+confirmed payments have allocated to it, and the table enforces
 
 ```sql
 CHECK ("totalMinor" = "subtotalMinor" + "carriedForwardMinor")
@@ -75,9 +75,11 @@ CHECK ("totalMinor" = "subtotalMinor" + "carriedForwardMinor")
 
 so the arithmetic a seller checks first cannot drift.
 
-Settlement is not implemented yet, so nothing yet reduces the carried figure —
-that is the next phase, along with `SellerPayment` and its allocations. Until
-then the carried amount is the gross of everything issued.
+Deliberately not the sum of earlier `totalMinor`. A total already contains what
+_it_ carried, so adding totals compounds: three weeks of PKR 203 would read as
+PKR 1,218 owed instead of PKR 609. The own charge is the debt; the total is the
+running statement of it. Phase 3 got this wrong and Phase 4 fixed it — see
+[SETTLEMENT_FLOW.md](SETTLEMENT_FLOW.md).
 
 ## What the database enforces
 

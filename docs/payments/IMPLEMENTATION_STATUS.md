@@ -63,51 +63,93 @@ Updated 2026-12-24.
   makes re-drafting repeatable.
 - 70 further tests: 59 unit, 11 integration against PostgreSQL.
 
+**Phase 4 — settlement, seller payments and credit standing.** Same branch.
+
+- `docs/payments/SETTLEMENT_FLOW.md` — the rule a payment has to clear before
+  it counts, allocation, the weekly run, and what deliberately is not built.
+- Migrations `20261224220000_seller_settlement` and
+  `20261224221000_fix_allocation_ambiguity` — `seller_payments`,
+  `seller_payment_allocations` and a real `settlements` table, replacing the
+  scaffold's empty placeholder. A confirmed payment with no posting behind it,
+  one spread further than it goes, an invoice paid beyond its own charge, a
+  restated confirmed payment, a changed allocation and two runs for one week
+  are all refused in the database.
+- `apps/api/src/modules/billing/` — `credit-standing.ts` (pure),
+  `SellerPaymentsService`, `SellerCreditService`, `SettlementRunService`, and
+  two more read-only routes.
+- `SELLER_DEBT_WRITE_OFF` added to the chart of accounts, so forgiving a debt
+  clears the receivable against an expense rather than pretending to be cash.
+- **Fixed a Phase 3 defect**: `carriedForwardMinor` summed earlier invoices'
+  totals, and a total already contains what it carried, so dues compounded —
+  three weeks of PKR 203 read as PKR 1,218 owed instead of PKR 609. Now summed
+  from each invoice's own charge less what has been paid against it.
+- The empty `SettlementsModule` placeholder was removed; the work it named
+  lives in `BillingModule`.
+- 102 further tests: 76 unit, 26 integration against PostgreSQL.
+
 ## Not started
 
-| Phase | Work                                                                                                                                | Blocked on                                |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| 4     | Weekly settlement runs, `SellerPayment` and its allocations, credit-limit enforcement, and the job that drafts and issues each week | Nothing — this is next                    |
-| 5     | Seller payouts, with a provider confirmation step                                                                                   | No provider is approved for this corridor |
-| 6     | Online collection, saved payment methods, billing consent                                                                           | Same                                      |
-| 7     | Reconciliation and billing notifications                                                                                            | Phases 4–6                                |
-| 8     | Seller-facing billing UI                                                                                                            | Phase 4                                   |
+| Phase | Work                                                      | Blocked on                                |
+| ----- | --------------------------------------------------------- | ----------------------------------------- |
+| 5     | Seller payouts, with a provider confirmation step         | No provider is approved for this corridor |
+| 6     | Online collection, saved payment methods, billing consent | Same                                      |
+| 7     | Reconciliation and billing notifications                  | Phases 5–6                                |
+| 8     | Seller-facing billing UI                                  | Nothing — the read API is live            |
 
 ## Decisions still open
 
-1. **Returns have no route.** `FulfilmentService.recordReturn` reverses the fee
+1. **Nothing enforces the credit limit.** `SellerCreditService` reports a
+   seller's standing and nothing acts on it: an over-limit seller can still
+   take orders. Blocking them is a commercial decision about the marketplace,
+   not a detail of the billing code, and wiring it into checkout from the
+   billing module would make that decision silently. Needs a deliberate choice
+   about what over-limit _does_ — warn, stop new orders, or stop nothing.
+
+2. **The weekly run is not scheduled.** `runWeek()` is a method and no timer
+   calls it, because a job that bills every seller on the platform is an
+   outward-facing action. Scheduling it needs `@nestjs/schedule` or an external
+   runner, and a decision about which. Until then a week is billed when an
+   operator bills it.
+
+3. **There is no route that records or confirms a payment.** Both are
+   application services. An admin surface for them is the obvious next piece of
+   frontend work, and it needs its own `DelegatedPermission` and audit trail —
+   the same gap as returns.
+
+4. **Returns have no route.** `FulfilmentService.recordReturn` reverses the fee
    correctly and is tested, but nothing can call it: a seller should not unwind
    a bill they are the one paying, so it needs a support or admin surface that
    does not exist yet.
 
-2. **A delegated admin cannot touch orders.** `onBehalfOf` is refused on the
+5. **A delegated admin cannot touch orders.** `onBehalfOf` is refused on the
    seller orders endpoints, because confirming a delivery creates a charge
    against the seller. Allowing it needs its own `DelegatedPermission` value
    and its own audit trail.
 
-3. **The buyer-facing order mapper rounds money to whole rupees.**
+6. **The buyer-facing order mapper rounds money to whole rupees.**
    `orders.service.ts` renders `Math.round(amount)`; the seller view is exact
    to the paisa. Pre-existing, and changing it changes what the marketplace
    renders, so it was left alone.
 
-4. **The delivery fee.** The platform currently keeps all of it
+7. **The delivery fee.** The platform currently keeps all of it
    (`platformFee = commission + deliveryShare`). The brief does not say. It is
    posted to its own revenue account so it can be split later without
    restating anything.
 
-5. **The two existing orders.** They predate the ledger. Whether they are
+8. **The two existing orders.** They predate the ledger. Whether they are
    billable at all is a business decision, not a migration detail, so no
    backfill has been written.
 
-6. **The three dead tables.** `SellerLedger`, `Commission` and `Settlement`
-   hold no rows and are referenced by no code. They are superseded by the
-   ledger and should be dropped, but in their own reviewable migration rather
-   than inside this one.
+9. **Two dead tables left.** `SellerLedger` and `Commission` hold no rows and
+   are referenced by no code; they are superseded by the ledger and should be
+   dropped in their own reviewable migration. The third, `Settlement`, was
+   replaced in Phase 4 rather than left: a real settlements table could not
+   share the name with a placeholder.
 
-7. **`SellerOrder` has no foreign key to `Store`.** Ledger accounts carry a
-   bare `storeId` to match. Adding the relation would be an improvement and is
-   not urgent.
+10. **`SellerOrder` has no foreign key to `Store`.** Ledger accounts carry a
+    bare `storeId` to match. Adding the relation would be an improvement and is
+    not urgent.
 
-8. **No payment provider is approved for the PK corridor.** Until one is,
-   online collection and payouts cannot be built, only designed. See
-   `docs/architecture/integration-architecture.md`.
+11. **No payment provider is approved for the PK corridor.** Until one is,
+    online collection and payouts cannot be built, only designed. See
+    `docs/architecture/integration-architecture.md`.

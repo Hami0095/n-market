@@ -3,6 +3,7 @@ import {
   LedgerDirection,
   Prisma,
   SellerInvoiceStatus,
+  SellerPaymentStatus,
   type SellerInvoice,
   type SellerInvoiceLine,
 } from "@prisma/client";
@@ -329,26 +330,120 @@ export class SellerInvoicesService {
   }
 
   /**
-   * What earlier issued invoices still come to.
+   * What is still outstanding on invoices issued before a date.
    *
-   * Phase 3 has no seller payments, so nothing reduces this yet: it is the sum
-   * of what has been issued for periods before this one. Once payments and
-   * their allocations exist, this becomes that sum less what has been paid
-   * against it — and it is written as a single query for that reason.
+   * The sum of each earlier invoice's **own** charge, less what has been
+   * allocated to it from confirmed payments. Deliberately not the sum of
+   * `totalMinor`: a total already contains what *it* carried forward, so
+   * adding totals compounds — three weeks of PKR 1 would read as PKR 4 owed by
+   * the third invoice. The own charge is the debt; the total is the running
+   * statement of it.
+   *
+   * A credit period counts as the credit it is, reducing what is owed, which
+   * is why the subtotals are summed signed rather than floored.
    */
   private async outstandingBefore(
     tx: Prisma.TransactionClient,
     input: { storeId: string; before: Date },
   ): Promise<bigint> {
-    const earlier = await tx.sellerInvoice.aggregate({
-      where: {
-        storeId: input.storeId,
-        status: SellerInvoiceStatus.ISSUED,
-        periodStart: { lt: input.before },
-      },
-      _sum: { totalMinor: true },
+    return this.outstandingFor(tx, {
+      storeId: input.storeId,
+      periodStart: { lt: input.before },
     });
-    return earlier._sum.totalMinor ?? 0n;
+  }
+
+  /**
+   * What a store owes right now across every issued invoice.
+   *
+   * One place, used both for the figure carried on to a new invoice and for
+   * the credit standing shown to the seller, so the two can never disagree.
+   */
+  async outstanding(storeId: string): Promise<bigint> {
+    return this.outstandingFor(this.prisma, { storeId });
+  }
+
+  private async outstandingFor(
+    db: Prisma.TransactionClient | PrismaService,
+    input: { storeId: string; periodStart?: Prisma.DateTimeFilter },
+  ): Promise<bigint> {
+    const where = {
+      storeId: input.storeId,
+      status: SellerInvoiceStatus.ISSUED,
+      ...(input.periodStart ? { periodStart: input.periodStart } : {}),
+    };
+
+    const [charged, settled] = await Promise.all([
+      db.sellerInvoice.aggregate({ where, _sum: { subtotalMinor: true } }),
+      db.sellerPaymentAllocation.aggregate({
+        where: {
+          invoice: where,
+          // A payment that has not been confirmed has not been received. Only
+          // confirmed money reduces a debt; anything else would credit a
+          // seller for a transfer nobody has seen.
+          payment: { status: SellerPaymentStatus.CONFIRMED },
+        },
+        _sum: { amountMinor: true },
+      }),
+    ]);
+
+    return (
+      (charged._sum.subtotalMinor ?? 0n) - (settled._sum.amountMinor ?? 0n)
+    );
+  }
+
+  /**
+   * What is outstanding and already past its due date.
+   *
+   * Read per invoice rather than in aggregate, because "overdue" is a property
+   * of each statement's own due date and a sum cannot carry one.
+   */
+  async overdue(storeId: string, asOf: Date = new Date()): Promise<bigint> {
+    const invoices = await this.prisma.sellerInvoice.findMany({
+      where: {
+        storeId,
+        status: SellerInvoiceStatus.ISSUED,
+        dueAt: { lt: asOf },
+      },
+      select: {
+        subtotalMinor: true,
+        allocations: {
+          where: { payment: { status: SellerPaymentStatus.CONFIRMED } },
+          select: { amountMinor: true },
+        },
+      },
+    });
+
+    return invoices.reduce((total, invoice) => {
+      const paid = invoice.allocations.reduce(
+        (sum, allocation) => sum + allocation.amountMinor,
+        0n,
+      );
+      const unpaid = invoice.subtotalMinor - paid;
+      // A credit period is not an overdue debt. Netting it against another
+      // week's arrears here would understate what is actually late.
+      return total + (unpaid > 0n ? unpaid : 0n);
+    }, 0n);
+  }
+
+  /** What is still owed on one invoice's own period. */
+  async outstandingOn(invoiceId: string): Promise<bigint> {
+    const invoice = await this.prisma.sellerInvoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      select: {
+        subtotalMinor: true,
+        allocations: {
+          where: { payment: { status: { not: SellerPaymentStatus.REJECTED } } },
+          select: { amountMinor: true },
+        },
+      },
+    });
+
+    const claimed = invoice.allocations.reduce(
+      (sum, allocation) => sum + allocation.amountMinor,
+      0n,
+    );
+    const own = invoice.subtotalMinor > 0n ? invoice.subtotalMinor : 0n;
+    return own - claimed;
   }
 }
 

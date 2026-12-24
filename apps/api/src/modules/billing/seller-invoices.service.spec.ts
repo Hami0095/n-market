@@ -32,10 +32,18 @@ type Posting = {
   invoicedElsewhere?: boolean;
 };
 
+/** An invoice issued for an earlier period, and what has been paid on it. */
+type EarlierInvoice = {
+  subtotalMinor: bigint;
+  paidMinor?: bigint;
+  /** Past its due date as at `now`. */
+  overdue?: boolean;
+};
+
 type Options = {
   postings?: Posting[];
   invoice?: Record<string, unknown> | null;
-  earlierIssuedTotal?: bigint | null;
+  earlier?: EarlierInvoice[];
   gracePeriodDays?: number;
 };
 
@@ -55,7 +63,18 @@ function fakes(options: Options = {}) {
     gracePeriodDays: options.gracePeriodDays ?? 7,
   };
 
+  const earlier = options.earlier ?? [];
+
   const client = {
+    sellerPaymentAllocation: {
+      aggregate: async () => ({
+        _sum: {
+          amountMinor: earlier.length
+            ? earlier.reduce((total, row) => total + (row.paidMinor ?? 0n), 0n)
+            : null,
+        },
+      }),
+    },
     sellerInvoice: {
       findUnique: async () => {
         const found = invoices[0];
@@ -78,7 +97,11 @@ function fakes(options: Options = {}) {
         return { ...invoices[0], lines };
       },
       aggregate: async () => ({
-        _sum: { totalMinor: options.earlierIssuedTotal ?? null },
+        _sum: {
+          subtotalMinor: earlier.length
+            ? earlier.reduce((total, row) => total + row.subtotalMinor, 0n)
+            : null,
+        },
       }),
     },
     sellerInvoiceLine: {
@@ -288,7 +311,7 @@ describe("SellerInvoicesService.draft", () => {
     // Unpaid dues are carried, not written off.
     const { service } = fakes({
       postings: [{ id: "t1", amountMinor: 20_300n }],
-      earlierIssuedTotal: 45_000n,
+      earlier: [{ subtotalMinor: 45_000n }],
     });
 
     const invoice = await service.draft({ storeId: STORE, now: NOW });
@@ -301,13 +324,51 @@ describe("SellerInvoicesService.draft", () => {
   it("always has a total that is its own period plus what was carried", async () => {
     const { service } = fakes({
       postings: [{ id: "t1", amountMinor: 123n }],
-      earlierIssuedTotal: 77n,
+      earlier: [{ subtotalMinor: 77n }],
     });
 
     const invoice = await service.draft({ storeId: STORE, now: NOW });
     expect(invoice.totalMinor).toBe(
       invoice.subtotalMinor + invoice.carriedForwardMinor,
     );
+  });
+
+  it("does not compound what it carries across several weeks", async () => {
+    // The bug this replaced: carrying the *total* of each earlier invoice,
+    // when a total already contains what it carried, made three weeks of
+    // PKR 203 read as PKR 1,218 owed instead of PKR 609. Each invoice's own
+    // charge is the debt; its total is the running statement of it.
+    const { service } = fakes({
+      postings: [{ id: "t1", amountMinor: 20_300n }],
+      earlier: [{ subtotalMinor: 20_300n }, { subtotalMinor: 20_300n }],
+    });
+
+    const invoice = await service.draft({ storeId: STORE, now: NOW });
+
+    expect(minor(invoice.carriedForwardMinor)).toBe("40600");
+    expect(minor(invoice.totalMinor)).toBe("60900");
+  });
+
+  it("carries forward only what is still unpaid", async () => {
+    const { service } = fakes({
+      postings: [{ id: "t1", amountMinor: 20_300n }],
+      earlier: [{ subtotalMinor: 45_000n, paidMinor: 45_000n }],
+    });
+
+    const invoice = await service.draft({ storeId: STORE, now: NOW });
+
+    expect(minor(invoice.carriedForwardMinor)).toBe("0");
+    expect(minor(invoice.totalMinor)).toBe("20300");
+  });
+
+  it("carries the remainder of a part-paid invoice", async () => {
+    const { service } = fakes({
+      postings: [{ id: "t1", amountMinor: 20_300n }],
+      earlier: [{ subtotalMinor: 45_000n, paidMinor: 20_000n }],
+    });
+
+    const invoice = await service.draft({ storeId: STORE, now: NOW });
+    expect(minor(invoice.carriedForwardMinor)).toBe("25000");
   });
 
   it("rebuilds the lines on a re-draft rather than appending to them", async () => {
@@ -450,5 +511,144 @@ describe("SellerInvoicesService.void", () => {
     await expect(
       service.void({ invoiceId: "invoice-1", reason: "   " }),
     ).rejects.toThrow(BadRequestException);
+  });
+});
+
+/**
+ * The outstanding and overdue queries, which read rows rather than drafting.
+ *
+ * Built on their own small fake: these walk invoices and their allocations,
+ * which is a different shape from the drafting path above.
+ */
+function positionFakes(
+  rows: Array<{
+    subtotalMinor: bigint;
+    paidMinor?: bigint;
+    claimedMinor?: bigint;
+    dueAt?: Date | null;
+  }>,
+) {
+  const allocationsOf = (
+    row: (typeof rows)[number],
+    confirmedOnly: boolean,
+  ) => {
+    const amount = confirmedOnly
+      ? row.paidMinor
+      : (row.claimedMinor ?? row.paidMinor);
+    return amount ? [{ amountMinor: amount }] : [];
+  };
+
+  const prisma = {
+    sellerInvoice: {
+      aggregate: async () => ({
+        _sum: {
+          subtotalMinor: rows.length
+            ? rows.reduce((total, row) => total + row.subtotalMinor, 0n)
+            : null,
+        },
+      }),
+      findMany: async ({ where }: { where: Record<string, unknown> }) => {
+        const asOf = (where.dueAt as { lt?: Date } | undefined)?.lt;
+        return rows
+          .filter((row) => !asOf || (row.dueAt ? row.dueAt < asOf : false))
+          .map((row) => ({
+            subtotalMinor: row.subtotalMinor,
+            allocations: allocationsOf(row, true),
+          }));
+      },
+      findUniqueOrThrow: async () => ({
+        subtotalMinor: rows[0].subtotalMinor,
+        allocations: allocationsOf(rows[0], false),
+      }),
+    },
+    sellerPaymentAllocation: {
+      aggregate: async () => ({
+        _sum: {
+          amountMinor: rows.length
+            ? rows.reduce((total, row) => total + (row.paidMinor ?? 0n), 0n)
+            : null,
+        },
+      }),
+    },
+  };
+
+  return new SellerInvoicesService(
+    prisma as unknown as PrismaService,
+    { ensureProfile: async () => ({}) } as unknown as SellerBillingService,
+  );
+}
+
+describe("SellerInvoicesService.outstanding", () => {
+  it("is nothing when nothing has been issued", async () => {
+    expect(minor(await positionFakes([]).outstanding(STORE))).toBe("0");
+  });
+
+  it("is what has been charged less what has been paid", async () => {
+    const service = positionFakes([
+      { subtotalMinor: 20_300n, paidMinor: 20_300n },
+      { subtotalMinor: 10_100n },
+    ]);
+    expect(minor(await service.outstanding(STORE))).toBe("10100");
+  });
+
+  it("goes negative when a seller is in credit", async () => {
+    // Reported as the credit it is. Clamping it to zero would hide money the
+    // platform owes back.
+    const service = positionFakes([
+      { subtotalMinor: 5_000n, paidMinor: 7_000n },
+    ]);
+    expect(minor(await service.outstanding(STORE))).toBe("-2000");
+  });
+});
+
+describe("SellerInvoicesService.overdue", () => {
+  const PAST = new Date("2026-12-01T00:00:00.000Z");
+
+  it("counts only invoices past their due date", async () => {
+    const service = positionFakes([
+      { subtotalMinor: 20_300n, dueAt: PAST },
+      { subtotalMinor: 10_100n, dueAt: null },
+    ]);
+    expect(minor(await service.overdue(STORE, NOW))).toBe("20300");
+  });
+
+  it("counts only the unpaid part of an overdue invoice", async () => {
+    const service = positionFakes([
+      { subtotalMinor: 20_300n, paidMinor: 300n, dueAt: PAST },
+    ]);
+    expect(minor(await service.overdue(STORE, NOW))).toBe("20000");
+  });
+
+  it("does not net a credit period against another week's arrears", async () => {
+    // A credit is not an overdue debt, and offsetting here would understate
+    // what is actually late.
+    const service = positionFakes([
+      { subtotalMinor: 20_300n, dueAt: PAST },
+      { subtotalMinor: -5_000n, dueAt: PAST },
+    ]);
+    expect(minor(await service.overdue(STORE, NOW))).toBe("20300");
+  });
+
+  it("is nothing once an overdue invoice is settled", async () => {
+    const service = positionFakes([
+      { subtotalMinor: 20_300n, paidMinor: 20_300n, dueAt: PAST },
+    ]);
+    expect(minor(await service.overdue(STORE, NOW))).toBe("0");
+  });
+});
+
+describe("SellerInvoicesService.outstandingOn", () => {
+  it("counts a pending payment's claim, so one invoice is not paid twice", async () => {
+    // A pending claim is not money, but it is spoken for: letting a second
+    // payment be allocated to the same invoice would over-settle it.
+    const service = positionFakes([
+      { subtotalMinor: 20_300n, claimedMinor: 20_300n },
+    ]);
+    expect(minor(await service.outstandingOn("invoice-1"))).toBe("0");
+  });
+
+  it("treats a credit period as owing nothing rather than owing a negative", async () => {
+    const service = positionFakes([{ subtotalMinor: -5_000n }]);
+    expect(minor(await service.outstandingOn("invoice-1"))).toBe("0");
   });
 });

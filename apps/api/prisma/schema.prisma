@@ -652,16 +652,6 @@ model Commission {
   @@map("commissions")
 }
 
-model Settlement {
-  id        String   @id @default(uuid()) @db.Uuid
-  sellerId  String   @db.Uuid
-  amount    Decimal  @db.Decimal(12, 2)
-  status    String
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-
-  @@map("settlements")
-}
-
 model SellerLedger {
   id          String   @id @default(uuid()) @db.Uuid
   sellerId    String   @db.Uuid
@@ -1153,8 +1143,9 @@ model LedgerTransaction {
   reverses   LedgerTransaction? @relation("LedgerReversal", fields: [reversesId], references: [id])
   reversedBy LedgerTransaction? @relation("LedgerReversal")
 
-  entries      LedgerEntry[]
-  invoiceLines SellerInvoiceLine[]
+  entries       LedgerEntry[]
+  invoiceLines  SellerInvoiceLine[]
+  sellerPayment SellerPayment?
 
   @@index([kind, occurredAt])
   @@index([occurredAt])
@@ -1237,6 +1228,7 @@ model SellerBillingProfile {
   status SellerBillingStatus @default(ACTIVE)
 
   invoices  SellerInvoice[]
+  payments  SellerPayment[]
   createdAt DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt DateTime        @updatedAt @db.Timestamptz(3)
 
@@ -1276,14 +1268,21 @@ model SellerInvoice {
   /// `subtotalMinor` plus what was carried forward.
   totalMinor          BigInt @db.BigInt
 
-  lines     SellerInvoiceLine[]
-  createdAt DateTime            @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime            @updatedAt @db.Timestamptz(3)
+  /// The weekly run that produced this invoice, where one did. Null for an
+  /// invoice drafted by hand.
+  settlementId String?     @db.Uuid
+  settlement   Settlement? @relation(fields: [settlementId], references: [id], onDelete: SetNull)
+
+  lines       SellerInvoiceLine[]
+  allocations SellerPaymentAllocation[]
+  createdAt   DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                  @updatedAt @db.Timestamptz(3)
 
   /// One invoice per store per period, so a repeated draft updates rather than
   /// duplicating.
   @@unique([storeId, periodStart, periodEnd])
   @@index([storeId, status])
+  @@index([settlementId])
   @@map("seller_invoices")
 }
 
@@ -1315,4 +1314,151 @@ model SellerInvoiceLine {
 
   @@index([invoiceId])
   @@map("seller_invoice_lines")
+}
+
+// ---------------------------------------------------------------------------
+// Settlement
+//
+// What a seller pays, and the weekly run that bills them. A payment reduces
+// the receivable only once it is *confirmed*: a payment someone has told us
+// about is not money, and marking a seller paid on the strength of a claim is
+// how a platform loses its fee quietly. See docs/payments/SETTLEMENT_FLOW.md.
+// ---------------------------------------------------------------------------
+
+/// How a seller settled. Every one of these is a manual, offline method: no
+/// provider is approved for collecting from sellers in this corridor, so there
+/// is deliberately no card, no mandate and no stored instrument here.
+enum SellerPaymentMethod {
+  CASH
+  BANK_TRANSFER
+  MOBILE_WALLET
+  /// The platform forgiving a debt. Posted as an expense, never as cash,
+  /// because a write-off dressed as a receipt overstates what the platform
+  /// holds.
+  WRITE_OFF
+}
+
+enum SellerPaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+enum SettlementRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+/// Money a seller has paid the platform against what they owe.
+model SellerPayment {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  profile   SellerBillingProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// Denormalised so a store's payments can be found without a join.
+  storeId   String               @db.Uuid
+
+  /// Human-facing reference, unique so the same deposit cannot be banked twice.
+  reference   String              @unique @db.VarChar(64)
+  method      SellerPaymentMethod
+  status      SellerPaymentStatus @default(PENDING)
+  currency    String              @db.VarChar(3)
+  /// Always positive. A refund to a seller is not a negative payment; it is a
+  /// reversal, and it goes through the ledger as one.
+  amountMinor BigInt              @db.BigInt
+
+  /// When the seller says the money moved. Not when the row was written.
+  receivedAt DateTime @db.Timestamptz(3)
+
+  /// Set only when somebody with authority has checked the money arrived.
+  confirmedAt DateTime? @db.Timestamptz(3)
+  /// The user who confirmed it. Not a relation: an audit trail must survive
+  /// the deletion of the account it names.
+  confirmedBy String?   @db.Uuid
+
+  rejectedAt      DateTime? @db.Timestamptz(3)
+  rejectionReason String?   @db.Text
+
+  /// The bank or wallet reference the seller gave, for reconciliation. Never a
+  /// card number, an account number or any other credential.
+  externalReference String? @db.VarChar(128)
+  note              String? @db.Text
+
+  /// The posting that moved the money in the books.
+  ///
+  /// Written at confirmation and unique: one payment is recorded in the ledger
+  /// at most once. A confirmed payment without one would be a seller credited
+  /// in the UI and still owing in the books.
+  ledgerTransactionId String?            @unique @db.Uuid
+  ledgerTransaction   LedgerTransaction? @relation(fields: [ledgerTransactionId], references: [id], onDelete: Restrict)
+
+  allocations SellerPaymentAllocation[]
+  createdAt   DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                  @updatedAt @db.Timestamptz(3)
+
+  @@index([storeId, status])
+  @@index([receivedAt])
+  @@map("seller_payments")
+}
+
+/// How much of one payment settles one invoice.
+///
+/// Allocation is explicit rather than implied by date order, so a seller
+/// paying a particular statement is recorded as having paid *that* statement.
+model SellerPaymentAllocation {
+  id        String        @id @default(uuid()) @db.Uuid
+  paymentId String        @db.Uuid
+  payment   SellerPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoiceId String        @db.Uuid
+  /// Restricted: an invoice that has been paid against cannot be deleted out
+  /// from under the payment that settled it.
+  invoice   SellerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  /// Positive, and allocated against the invoice's **own** charge
+  /// (`subtotalMinor`), never its total: the carried-forward part of a total
+  /// is a restatement of earlier invoices, and allocating against it would
+  /// settle the same debt twice.
+  amountMinor BigInt @db.BigInt
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  /// One allocation per payment per invoice, so topping up an allocation
+  /// changes a row rather than adding a second.
+  @@unique([paymentId, invoiceId])
+  @@index([invoiceId])
+  @@map("seller_payment_allocations")
+}
+
+/// One weekly billing run across every active seller.
+///
+/// Recorded so that a week can be shown to have been billed, once, with a
+/// count of what it produced. The unique period is what stops a retried job
+/// billing a week twice.
+model Settlement {
+  id          String              @id @default(uuid()) @db.Uuid
+  periodStart DateTime            @db.Timestamptz(3)
+  periodEnd   DateTime            @db.Timestamptz(3)
+  currency    String              @default("PKR") @db.VarChar(3)
+  status      SettlementRunStatus @default(RUNNING)
+
+  startedAt     DateTime  @default(now()) @db.Timestamptz(3)
+  completedAt   DateTime? @db.Timestamptz(3)
+  /// Why the run stopped, when it stopped badly.
+  failureReason String?   @db.Text
+
+  /// What the run produced. Counts, not money owed: the money is on the
+  /// invoices.
+  storeCount   Int    @default(0)
+  invoiceCount Int    @default(0)
+  /// The sum of what the run billed for the period itself, excluding anything
+  /// carried forward, so two runs cannot appear to have billed it twice.
+  billedMinor  BigInt @default(0) @db.BigInt
+
+  invoices  SellerInvoice[]
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@unique([periodStart, periodEnd, currency])
+  @@index([status])
+  @@map("settlements")
 }
