@@ -17,8 +17,14 @@ import { useEffect, useState } from "react";
  *
  * Two fills travel across the word from the left, one behind the other:
  *
- *   lead   deep purple, carrying the wordmark in lime
+ *   lead   deep purple, carrying the wordmark in light green
  *   trail  lime, carrying the wordmark in black
+ *
+ * The lead carries the lighter green because it reads against the deep purple;
+ * brand lime on that ground is darker than the fill expects. The light variant
+ * is the brand lime lifted 35% toward white, derived from the brand value
+ * rather than picked by eye, and lives beside the other colour variants of the
+ * wordmark.
  *
  * The lead gets the run to itself before the trail sets off, which is the
  * whole reason the purple is legible. An earlier version cross-faded the two
@@ -84,7 +90,7 @@ export function Logo({
           when a fill appears. Square corners: see the note above. */}
       <span className="relative -mx-2 inline-flex px-2 py-1">
         <Fill
-          src="/trinklin/logo/trinklin-lime.svg"
+          src="/trinklin/logo/trinklin-lime-light.svg"
           background="bg-ink"
           filled={hovered}
           stage="lead"
