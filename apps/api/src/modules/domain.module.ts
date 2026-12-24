@@ -13,6 +13,7 @@ import { InventoryModule } from "./inventory/inventory.module";
 import { OrdersModule } from "./orders/orders.module";
 import { FulfilmentModule } from "./fulfilment/fulfilment.module";
 import { PaymentsModule } from "./payments/payments.module";
+import { LedgerModule } from "./ledger/ledger.module";
 import { CommissionsModule } from "./commissions/commissions.module";
 import { SettlementsModule } from "./settlements/settlements.module";
 import { RefundsModule } from "./refunds/refunds.module";
@@ -44,6 +45,7 @@ const modules = [
   OrdersModule,
   FulfilmentModule,
   PaymentsModule,
+  LedgerModule,
   CommissionsModule,
   SettlementsModule,
   RefundsModule,
