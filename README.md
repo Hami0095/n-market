@@ -136,6 +136,11 @@ Important database constraints include unique storefront slugs, store-scoped SKU
 
 ## Orientation
 
+Deploying? Read [`docs/deployment/README.md`](docs/deployment/README.md):
+it covers the two environments, the environment variables each piece
+actually reads, and what has to be settled before a first production
+release.
+
 New here? Read [`docs/memory-map.md`](docs/memory-map.md) first: it maps the
 repository, says what to read before touching a given area, and lists the
 invariants — money, stock, secrets and delegated authority — that are not
