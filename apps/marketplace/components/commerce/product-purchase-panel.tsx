@@ -81,18 +81,21 @@ export function ProductPurchasePanel({ product }: { product: ProductDetail }) {
         <div>
           <a
             href={`/creator/${product.store.username}`}
-            className="text-overline font-medium uppercase tracking-[0.14em] text-neutral-400 transition-colors hover:text-ink"
+            className="inline-block rounded-full bg-lilac px-3 py-1.5 text-sm font-bold tracking-tight text-ink hover:underline"
           >
             {product.store.name}
           </a>
-          <h1 className="mt-2 text-title font-medium tracking-tight text-balance">
+          <h1
+            className="mt-4 text-headline font-bold text-balance [overflow-wrap:anywhere]"
+            style={{ letterSpacing: "-0.066em" }}
+          >
             {product.name}
           </h1>
         </div>
       </div>
 
       <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
-        <span className="text-2xl font-medium tabular-nums">
+        <span className="text-2xl font-bold tracking-tight tabular-nums text-ink">
           {formatMoney(price)}
         </span>
         {product.compareAtPrice ? (
@@ -117,12 +120,12 @@ export function ProductPurchasePanel({ product }: { product: ProductDetail }) {
             exit={{ opacity: 0, y: 4 }}
             transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              "text-sm",
+              "flex items-center gap-2 text-sm font-bold before:size-2.5 before:rounded-full",
               !available
-                ? "text-danger"
+                ? "text-danger before:bg-coral"
                 : stock <= 5
-                  ? "text-warning"
-                  : "text-success",
+                  ? "text-warning before:bg-coral"
+                  : "text-success before:bg-lime before:ring-1 before:ring-ink",
             )}
           >
             {!available
@@ -136,8 +139,8 @@ export function ProductPurchasePanel({ product }: { product: ProductDetail }) {
 
       {/* Variants ----------------------------------------------------- */}
       {product.variants.length > 0 ? (
-        <fieldset className="mt-6">
-          <legend className="text-sm font-medium">{optionName}</legend>
+        <fieldset className="mt-6 min-w-0">
+          <legend className="text-sm font-bold">{optionName}</legend>
           <RadioGroup
             value={variantId ?? ""}
             onValueChange={(next) => {
@@ -154,7 +157,7 @@ export function ProductPurchasePanel({ product }: { product: ProductDetail }) {
                 label={candidate.name}
                 disabled={!candidate.available}
                 className={cn(
-                  "w-auto min-w-14 justify-center px-4 py-2.5",
+                  "w-auto min-w-14 items-center justify-center rounded-full px-4 py-2.5",
                   !candidate.available && "line-through",
                 )}
               />
@@ -179,7 +182,7 @@ export function ProductPurchasePanel({ product }: { product: ProductDetail }) {
           size="lg"
           disabled={!available || needsVariant}
           onClick={() => handleAdd(false)}
-          className="flex-1 min-w-44"
+          className="min-w-40 flex-1 [&_svg]:text-lime"
         >
           <AnimatePresence mode="wait" initial={false}>
             {justAdded ? (
@@ -215,7 +218,7 @@ export function ProductPurchasePanel({ product }: { product: ProductDetail }) {
         variant="outline"
         size="lg"
         block
-        className="mt-3"
+        className="mt-3 bg-lime hover:bg-lime-dark"
         disabled={!available || needsVariant}
         onClick={() => handleAdd(true)}
       >
@@ -224,9 +227,9 @@ export function ProductPurchasePanel({ product }: { product: ProductDetail }) {
 
       <Separator className="my-7" />
 
-      <div className="flex items-start gap-3 text-sm text-neutral-600">
+      <div className="flex items-start gap-3 rounded-lg bg-lilac/35 p-4 text-sm text-neutral-600">
         <Truck
-          className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400"
+          className="mt-0.5 size-5 shrink-0 text-ink"
           aria-hidden="true"
         />
         <p className="leading-relaxed">

@@ -29,7 +29,7 @@ export function StorefrontRoot({
   return (
     <div
       data-preset={theme.preset}
-      className={cn("min-w-0", className)}
+      className={cn("tr-store min-w-0", className)}
       style={
         {
           ...buildStorefrontTheme(theme),
@@ -85,7 +85,7 @@ export function StoreHeading({
   const Tag = `h${level}` as const satisfies "h1" | "h2" | "h3";
   return (
     <Tag
-      className={cn("text-balance", className)}
+      className={cn("text-balance [overflow-wrap:anywhere]", className)}
       style={{
         fontWeight: "var(--store-heading-weight)" as unknown as number,
         letterSpacing: "var(--store-heading-tracking)",
@@ -94,9 +94,9 @@ export function StoreHeading({
         fontSize: display
           ? "var(--store-display)"
           : level === 2
-            ? "clamp(1.25rem, 2.2vw, 1.75rem)"
-            : "1.0625rem",
-        lineHeight: display ? 1.04 : 1.2,
+            ? "clamp(1.55rem, 3.2cqw, 2.75rem)"
+            : "1.375rem",
+        lineHeight: display ? 1.02 : 1.12,
       }}
     >
       {children}
@@ -149,8 +149,8 @@ export function StoreButton({
   };
 
   const classes = cn(
-    "inline-flex items-center justify-center px-5 py-2.5 text-sm font-medium",
-    "transition-opacity duration-150 hover:opacity-85",
+    "inline-flex items-center justify-center px-6 py-3 text-sm font-bold",
+    "transition-transform duration-150 motion-safe:hover:-translate-y-0.5",
     "motion-reduce:transition-none",
     className,
   );
@@ -234,14 +234,14 @@ export function StoreHeader({
       <header
         style={{
           borderBottom: "var(--store-border-width) solid var(--store-border)",
-          height: "var(--store-header-height)",
+          minHeight: "var(--store-header-height)",
         }}
       >
         <StoreContainer
           preset={theme.preset}
-          className="flex h-full items-center justify-between gap-6"
+          className="flex min-h-[inherit] flex-wrap items-center justify-between gap-3 py-3"
         >
-          <span className="truncate text-sm font-semibold tracking-tight">
+          <span className="truncate text-lg font-bold tracking-tight">
             {name}
           </span>
           <StoreNav links={links} compact />
@@ -263,7 +263,7 @@ export function StoreHeader({
       >
         <div className="flex min-w-0 items-center gap-3">
           {logo}
-          <StoreHeading level={1} className="truncate !text-lg">
+          <StoreHeading level={1} className="truncate !text-2xl">
             {name}
           </StoreHeading>
         </div>
@@ -286,7 +286,7 @@ function StoreNav({
   return (
     <nav
       className={cn(
-        "flex flex-wrap items-center gap-x-5 gap-y-1",
+        "flex flex-wrap items-center gap-x-5 gap-y-2 font-bold",
         compact ? "text-xs" : "text-sm",
         className,
       )}
@@ -299,7 +299,7 @@ function StoreNav({
         <a
           key={`${index}-${link.href}`}
           href={link.href}
-          className="transition-opacity duration-150 hover:opacity-70 motion-reduce:transition-none"
+          className="transition-opacity duration-150 hover:underline hover:underline-offset-4 motion-reduce:transition-none"
           style={{ color: "var(--store-muted)" }}
         >
           {link.label}

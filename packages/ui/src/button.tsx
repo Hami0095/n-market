@@ -9,7 +9,7 @@ import { cn } from "./lib/cn";
 const buttonVariants = cva(
   [
     "relative inline-flex items-center justify-center gap-2 whitespace-nowrap",
-    "font-medium select-none",
+    "font-bold tracking-[-0.02em] select-none",
     "transition-[background-color,color,border-color,box-shadow,transform,opacity]",
     "duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
     "motion-safe:active:scale-[0.985]",
@@ -19,20 +19,20 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-lime text-ink hover:bg-lime-dark shadow-subtle",
-        solid: "bg-ink text-canvas hover:bg-neutral-800 shadow-subtle",
+        primary: "bg-ink text-canvas hover:bg-ink hover:text-lime motion-safe:hover:-translate-y-0.5",
+        solid: "bg-ink text-canvas hover:bg-neutral-800",
         outline:
-          "border border-neutral-300 bg-surface text-ink hover:bg-neutral-50 hover:border-neutral-400",
-        ghost: "text-neutral-600 hover:bg-neutral-100 hover:text-ink",
-        danger: "bg-danger text-white hover:brightness-110 shadow-subtle",
+          "border-[1.5px] border-ink bg-canvas text-ink hover:bg-lilac",
+        ghost: "text-ink hover:bg-lilac/55 hover:text-ink",
+        danger: "bg-danger text-canvas hover:brightness-110 shadow-subtle",
         link: "text-ink underline underline-offset-4 decoration-neutral-300 hover:decoration-ink",
       },
       size: {
-        sm: "h-9 rounded-sm px-3 text-sm",
-        md: "h-11 rounded-md px-5 text-sm",
-        lg: "h-13 rounded-md px-7 text-base",
-        icon: "h-10 w-10 rounded-md",
-        "icon-sm": "h-8 w-8 rounded-sm",
+        sm: "h-9 rounded-full px-3 text-sm",
+        md: "h-11 rounded-full px-5 text-sm",
+        lg: "h-13 rounded-full px-5 sm:px-7 text-base",
+        icon: "h-10 w-10 rounded-full",
+        "icon-sm": "h-8 w-8 rounded-full",
       },
       block: { true: "w-full", false: "" },
     },

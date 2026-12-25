@@ -68,7 +68,7 @@ export const DrawerContent = forwardRef<
           animate="visible"
           exit="exit"
           variants={overlayVariants}
-          className="fixed inset-0 z-50 bg-ink/35 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 bg-ink/45 backdrop-blur-[2px]"
         />
       </DialogPrimitive.Overlay>
 
@@ -92,7 +92,7 @@ export const DrawerContent = forwardRef<
             )}
           >
             <div className="flex flex-col gap-1">
-              <DialogPrimitive.Title className="text-base font-medium">
+              <DialogPrimitive.Title className="text-xl tracking-tight font-bold">
                 {title}
               </DialogPrimitive.Title>
               {description ? (
@@ -104,7 +104,7 @@ export const DrawerContent = forwardRef<
             {!hideHeader && (
               <DialogPrimitive.Close
                 aria-label="Close panel"
-                className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-sm text-neutral-500 transition-colors duration-150 hover:bg-neutral-100 hover:text-ink"
+                className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-lilac text-ink transition-colors duration-150 hover:bg-neutral-100 hover:text-ink"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </DialogPrimitive.Close>

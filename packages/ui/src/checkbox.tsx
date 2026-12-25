@@ -33,7 +33,7 @@ export const Checkbox = forwardRef<
       {...props}
     >
       <CheckboxPrimitive.Indicator
-        className="text-canvas"
+        className="text-lime"
         forceMount={undefined}
       >
         <svg
@@ -77,7 +77,7 @@ export function CheckboxField({
     >
       <Checkbox className="mt-0.5" {...props} />
       <span className="flex flex-col gap-0.5">
-        <span className="font-medium text-ink">{label}</span>
+        <span className="font-bold text-ink">{label}</span>
         {description ? (
           <span className="text-xs leading-relaxed text-neutral-500">
             {description}

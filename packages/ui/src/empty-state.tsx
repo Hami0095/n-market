@@ -35,7 +35,7 @@ export function EmptyState({
       className={cn(
         "flex flex-col items-center text-center",
         variant === "page"
-          ? "rounded-lg border border-dashed border-neutral-300 bg-surface/60 px-6 py-16 sm:py-20"
+          ? "rounded-xl border border-ink/20 bg-lilac/30 px-6 py-16 sm:py-20"
           : "px-4 py-10",
         className,
       )}
@@ -43,12 +43,12 @@ export function EmptyState({
       {icon ? (
         <div
           aria-hidden="true"
-          className="mb-5 grid h-14 w-14 place-items-center rounded-lg bg-lime/25 text-ink"
+          className="mb-5 grid h-14 w-14 place-items-center -rotate-6 rounded-lg border-2 border-ink bg-lime shadow-raised text-ink"
         >
           {icon}
         </div>
       ) : null}
-      <h3 className="text-title font-medium tracking-tight text-balance">
+      <h3 className="text-title font-bold tracking-[-0.05em] text-balance">
         {title}
       </h3>
       {description ? (

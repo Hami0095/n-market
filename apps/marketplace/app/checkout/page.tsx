@@ -164,7 +164,12 @@ export default function CheckoutPage() {
 
   return (
     <div className="page-shell py-10 sm:py-14">
-      <h1 className="text-headline font-medium tracking-tight">Checkout</h1>
+      <h1
+        className="text-headline font-bold"
+        style={{ letterSpacing: "-0.065em" }}
+      >
+        Checkout
+      </h1>
       <p className="mt-2 text-sm text-neutral-500">
         {pluralize(itemCount, "item")} from {storeName}
       </p>

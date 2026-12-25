@@ -116,7 +116,7 @@ export function Logo({
             width={110}
             height={28}
             priority
-            className="h-7 w-auto"
+            className="h-8 w-auto xl:h-9"
           />
         </span>
       </span>
@@ -180,7 +180,7 @@ function Fill({
           alt=""
           width={110}
           height={28}
-          className="h-7 w-auto"
+          className="h-8 w-auto xl:h-9"
         />
       </span>
     </motion.span>

@@ -59,12 +59,12 @@ export function ProductRail({
     <div className={cn("relative", className)}>
       <ul
         ref={railRef}
-        className="scroll-rail -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+        className="scroll-rail -mx-4 flex snap-x snap-mandatory gap-5 overflow-x-auto px-4 py-2 sm:-mx-1 sm:px-1"
       >
         {products.map((product, index) => (
           <li
             key={product.id}
-            className="w-[44vw] shrink-0 snap-start sm:w-56 lg:w-64"
+            className="w-[43vw] shrink-0 snap-start sm:w-56 lg:w-[23%]"
           >
             <ProductCard product={product} priority={index < 3} />
           </li>
@@ -72,14 +72,14 @@ export function ProductRail({
       </ul>
 
       {(canScrollLeft || canScrollRight) && (
-        <div className="pointer-events-none absolute -top-14 right-0 hidden gap-1.5 lg:flex">
+        <div className="pointer-events-none absolute top-[35%] -inset-x-4 hidden justify-between lg:flex">
           <Button
             variant="outline"
             size="icon-sm"
             aria-label="Scroll left"
             disabled={!canScrollLeft}
             onClick={() => scrollBy(-1)}
-            className="pointer-events-auto rounded-full"
+            className="pointer-events-auto size-11 rounded-full border-ink bg-canvas shadow-raised disabled:pointer-events-none disabled:invisible"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -89,7 +89,7 @@ export function ProductRail({
             aria-label="Scroll right"
             disabled={!canScrollRight}
             onClick={() => scrollBy(1)}
-            className="pointer-events-auto rounded-full"
+            className="pointer-events-auto size-11 rounded-full border-ink bg-canvas shadow-raised disabled:pointer-events-none disabled:invisible"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Button>

@@ -75,15 +75,15 @@ export function SiteHeader() {
         "sticky top-0 z-40 transition-[background-color,border-color,backdrop-filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
         scrolled
           ? "border-b border-neutral-200 bg-canvas/85 backdrop-blur-xl"
-          : "border-b border-transparent bg-canvas",
+          : "border-b border-ink/15 bg-canvas",
       )}
     >
-      <div className="page-shell flex h-16 items-center gap-4 lg:h-18">
+      <div className="page-shell flex h-[4.5rem] items-center gap-2 lg:h-[5.25rem] xl:gap-4">
         <Logo className="shrink-0" />
 
         <nav
           aria-label="Primary"
-          className="ml-4 hidden items-center gap-6 lg:flex"
+          className="ml-3 hidden shrink-0 items-center gap-4 xl:ml-6 xl:gap-7 lg:flex"
         >
           {PRIMARY_LINKS.map((link) => (
             <NavLink key={link.href} href={link.href}>
@@ -92,16 +92,16 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="ml-auto hidden lg:block">
+        <div className="tr-header-search ml-auto hidden min-w-0 lg:block">
           <SearchField />
         </div>
 
-        <div className="ml-auto flex items-center gap-1 lg:ml-2 lg:gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-0 sm:gap-1 lg:ml-2 lg:gap-2">
           <Button
             asChild
             variant="ghost"
             size="sm"
-            className="hidden xl:inline-flex"
+            className="hidden border-[1.5px] border-ink px-4 text-ink hover:bg-lime xl:inline-flex"
           >
             <Link href="/sell">Become a Seller</Link>
           </Button>
@@ -302,7 +302,7 @@ const MOBILE_LINKS = [
 function MobileMenu() {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between px-5 py-4">
+      <div className="flex items-center justify-between px-5 py-6">
         <Logo />
       </div>
 
@@ -320,7 +320,7 @@ function MobileMenu() {
             transition: { staggerChildren: 0.035, delayChildren: 0.05 },
           },
         }}
-        className="flex flex-col px-2 py-2"
+        className="flex flex-col gap-1 px-2 py-4"
       >
         {MOBILE_LINKS.map(({ href, label, icon: Icon }) => (
           <motion.div
@@ -333,7 +333,7 @@ function MobileMenu() {
           >
             <Link
               href={href}
-              className="flex items-center gap-3 rounded-md px-3 py-3 text-sm font-medium text-ink transition-colors hover:bg-neutral-100"
+              className="flex items-center gap-3 rounded-md px-3 py-3 text-base font-bold tracking-tight text-ink transition-colors hover:bg-lilac"
             >
               <Icon
                 className="h-4.5 w-4.5 text-neutral-500"

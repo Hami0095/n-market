@@ -30,7 +30,7 @@ export const Switch = forwardRef<
     >
       <SwitchPrimitive.Thumb
         className={cn(
-          "pointer-events-none block h-5 w-5 rounded-full bg-surface shadow-subtle",
+          "pointer-events-none block h-5 w-5 rounded-full bg-surface shadow-subtle data-[state=checked]:bg-lime",
           "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
           "translate-x-0 data-[state=checked]:translate-x-5",
         )}
@@ -52,7 +52,7 @@ export function SwitchRow({
   return (
     <div className={cn("flex items-start justify-between gap-6", className)}>
       <div className="flex flex-col gap-0.5">
-        <span className="text-sm font-medium text-ink">{label}</span>
+        <span className="text-sm font-bold text-ink">{label}</span>
         {description ? (
           <span className="text-xs leading-relaxed text-neutral-500">
             {description}

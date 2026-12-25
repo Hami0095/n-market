@@ -8,7 +8,7 @@ const base = [
   "border border-neutral-300 rounded-md",
   "transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
   "hover:border-neutral-400",
-  "focus:outline-none focus:border-ink focus:ring-2 focus:ring-ink/10",
+  "focus:outline-none focus:border-ink focus:ring-2 focus:ring-lilac",
   "disabled:bg-neutral-100 disabled:text-neutral-400 disabled:cursor-not-allowed",
   "aria-[invalid=true]:border-danger aria-[invalid=true]:focus:ring-danger/15",
 ];

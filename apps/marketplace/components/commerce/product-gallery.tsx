@@ -31,7 +31,7 @@ export function ProductGallery({
     return (
       <div
         className={cn(
-          "grid aspect-[4/5] place-items-center rounded-lg bg-neutral-100 text-sm text-neutral-400",
+          "grid aspect-square place-items-center rounded-xl border-[1.5px] border-ink bg-neutral-100 shadow-raised text-sm text-neutral-400",
           className,
         )}
       >
@@ -47,8 +47,8 @@ export function ProductGallery({
   }
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
-      <div className="group relative aspect-[4/5] overflow-hidden rounded-lg bg-neutral-100">
+    <div className={cn("flex min-w-0 flex-col gap-5", className)}>
+      <div className="group relative aspect-square overflow-hidden rounded-xl border-[1.5px] border-ink bg-neutral-100 shadow-raised">
         <AnimatePresence initial={false} mode="popLayout">
           {active ? (
             <motion.div
@@ -85,7 +85,7 @@ export function ProductGallery({
             />
             <p
               aria-live="polite"
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-ink/70 px-2.5 py-1 text-[0.6875rem] font-medium tabular-nums text-canvas backdrop-blur-sm"
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-ink px-3 py-1.5 text-xs font-bold tabular-nums text-canvas backdrop-blur-sm"
             >
               {index + 1} / {images.length}
             </p>
@@ -94,7 +94,7 @@ export function ProductGallery({
       </div>
 
       {images.length > 1 ? (
-        <ul className="scroll-rail flex gap-2.5 overflow-x-auto pb-1">
+        <ul className="scroll-rail flex gap-3 overflow-x-auto p-1">
           {images.map((image, imageIndex) => (
             <li key={image.id}>
               <button
@@ -103,7 +103,7 @@ export function ProductGallery({
                 aria-label={`View image ${imageIndex + 1} of ${images.length}`}
                 aria-current={imageIndex === index ? "true" : undefined}
                 className={cn(
-                  "relative h-20 w-16 shrink-0 overflow-hidden rounded-md bg-neutral-100",
+                  "relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-neutral-100",
                   "transition-[border-color,opacity] duration-200",
                   "border-2",
                   imageIndex === index
@@ -143,9 +143,9 @@ function GalleryArrow({
       onClick={onClick}
       aria-label={direction === "prev" ? "Previous image" : "Next image"}
       className={cn(
-        "absolute top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-surface/90 text-ink shadow-subtle backdrop-blur-sm",
+        "absolute top-1/2 grid size-10 border border-ink -translate-y-1/2 place-items-center rounded-full bg-surface/90 text-ink shadow-subtle backdrop-blur-sm",
         "transition-opacity duration-200",
-        "lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100",
+        "hover:bg-lime",
         className,
       )}
     >

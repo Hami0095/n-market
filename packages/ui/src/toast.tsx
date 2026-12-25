@@ -27,7 +27,7 @@ export function Toaster() {
         classNames: {
           toast:
             "!bg-surface !border !border-neutral-200 !rounded-md !shadow-overlay !text-ink !font-sans",
-          title: "!text-sm !font-medium",
+          title: "!text-sm !font-bold",
           description: "!text-xs !text-neutral-500 !leading-relaxed",
           actionButton: "!bg-ink !text-canvas !rounded-sm !text-xs",
           cancelButton:

@@ -26,7 +26,7 @@ export const Slider = forwardRef<
       )}
       {...props}
     >
-      <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden rounded-full bg-neutral-200">
+      <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden rounded-full bg-ink/10">
         <SliderPrimitive.Range className="absolute h-full bg-ink" />
       </SliderPrimitive.Track>
       {Array.from({ length: thumbCount }).map((_, index) => (

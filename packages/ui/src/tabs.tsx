@@ -39,7 +39,7 @@ export const TabsList = forwardRef<
     <TabsPrimitive.List
       ref={ref}
       className={cn(
-        "scroll-rail relative flex items-center gap-1 overflow-x-auto border-b border-neutral-200",
+        "scroll-rail relative flex items-center gap-0.5 overflow-x-auto rounded-full bg-neutral-100 p-1",
         className,
       )}
       {...props}
@@ -56,9 +56,9 @@ export const TabsTrigger = forwardRef<
     <TabsPrimitive.Trigger
       ref={ref}
       className={cn(
-        "group relative whitespace-nowrap px-3.5 pb-3 pt-2 text-sm font-medium text-neutral-500",
+        "group relative isolate flex grow justify-center whitespace-nowrap rounded-full px-3 py-2 text-sm font-bold text-neutral-500",
         "transition-colors duration-150 hover:text-ink",
-        "data-[state=active]:text-ink",
+        "data-[state=active]:bg-ink data-[state=active]:text-canvas",
         className,
       )}
       {...props}
@@ -71,10 +71,10 @@ export const TabsTrigger = forwardRef<
           </span>
         ) : null}
       </span>
-      <span className="absolute inset-x-0 bottom-[-1px] h-0.5 group-data-[state=active]:block hidden">
+      <span className="pointer-events-none absolute inset-0 -z-10 group-data-[state=active]:block hidden">
         <motion.span
           layoutId={layoutId}
-          className="block h-full w-full bg-ink"
+          className="block h-full w-full rounded-full bg-ink"
           transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
         />
       </span>

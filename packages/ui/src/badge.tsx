@@ -3,7 +3,7 @@ import type { HTMLAttributes } from "react";
 import { cn } from "./lib/cn";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 whitespace-nowrap font-medium",
+  "inline-flex items-center gap-1.5 whitespace-nowrap font-bold",
   {
     variants: {
       variant: {
@@ -17,8 +17,8 @@ const badgeVariants = cva(
         info: "bg-info-soft text-info",
       },
       size: {
-        sm: "h-5 rounded-sm px-1.5 text-[0.6875rem]",
-        md: "h-6 rounded-sm px-2 text-xs",
+        sm: "h-6 rounded-full px-2.5 text-[0.6875rem]",
+        md: "h-7 rounded-full px-3 text-xs",
       },
     },
     defaultVariants: { variant: "neutral", size: "md" },

@@ -13,7 +13,7 @@ export function Skeleton({
     <div
       aria-hidden="true"
       className={cn(
-        "motion-safe:animate-pulse rounded-md bg-neutral-200/70",
+        "motion-safe:animate-pulse rounded-md bg-lilac/40",
         className,
       )}
       {...props}
