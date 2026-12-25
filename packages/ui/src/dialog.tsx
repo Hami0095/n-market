@@ -88,7 +88,7 @@ export const DialogContent = forwardRef<
             exit="exit"
             variants={modalVariants}
             className={cn(
-              "pointer-events-auto relative w-full rounded-lg border border-neutral-200 bg-surface shadow-overlay",
+              "pointer-events-auto relative w-full rounded-xl border border-ink bg-surface shadow-overlay",
               "max-h-[calc(100dvh-2rem)] overflow-y-auto",
               sizeClasses[size],
               className,
@@ -96,7 +96,7 @@ export const DialogContent = forwardRef<
           >
             <div className={cn(hideHeader && "sr-only")}>
               <div className={cn(!hideHeader && "px-5 pt-5 sm:px-6 sm:pt-6")}>
-                <DialogPrimitive.Title className="text-title font-medium">
+                <DialogPrimitive.Title className="text-title font-bold">
                   {title}
                 </DialogPrimitive.Title>
                 {description ? (
@@ -119,7 +119,7 @@ export const DialogContent = forwardRef<
               <DialogPrimitive.Close
                 aria-label="Close dialog"
                 className={cn(
-                  "absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-sm text-neutral-500",
+                  "absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full bg-lilac text-ink",
                   "transition-colors duration-150 hover:bg-neutral-100 hover:text-ink",
                 )}
               >

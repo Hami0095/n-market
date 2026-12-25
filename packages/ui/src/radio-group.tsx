@@ -60,7 +60,7 @@ export const RadioCard = forwardRef<
         "group flex w-full items-start gap-3 rounded-md border border-neutral-200 bg-surface p-4 text-left",
         "transition-[border-color,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
         "hover:border-neutral-400",
-        "data-[state=checked]:border-ink data-[state=checked]:shadow-subtle",
+        "data-[state=checked]:border-ink data-[state=checked]:shadow-subtle data-[state=checked]:bg-lilac/55",
         "disabled:cursor-not-allowed disabled:opacity-45",
         className,
       )}
@@ -75,7 +75,7 @@ export const RadioCard = forwardRef<
         )}
       />
       <span className="flex flex-1 flex-col gap-0.5">
-        <span className="flex items-center gap-2 text-sm font-medium text-ink">
+        <span className="flex items-center gap-2 text-sm font-bold text-ink">
           {icon}
           {label}
         </span>

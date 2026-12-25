@@ -35,7 +35,7 @@ export function ProductGrid({
         visible: { transition: { staggerChildren: 0.03 } },
       }}
       className={cn(
-        "grid gap-x-4 gap-y-8 sm:gap-x-5",
+        "grid gap-x-3 gap-y-7 sm:gap-x-6 sm:gap-y-10",
         COLUMN_CLASSES[columns],
         className,
       )}
@@ -68,7 +68,7 @@ export function ProductGridSkeleton({
     <div
       role="status"
       aria-busy="true"
-      className={cn("grid gap-x-4 gap-y-8 sm:gap-x-5", COLUMN_CLASSES[columns])}
+      className={cn("grid gap-x-3 gap-y-7 sm:gap-x-6 sm:gap-y-10", COLUMN_CLASSES[columns])}
     >
       <span className="sr-only">Loading products</span>
       {Array.from({ length: count }, (_, index) => (

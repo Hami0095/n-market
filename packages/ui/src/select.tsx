@@ -26,7 +26,7 @@ export const SelectTrigger = forwardRef<
         "flex w-full items-center justify-between gap-2 rounded-md border border-neutral-300 bg-surface px-3.5 text-left text-sm text-ink",
         "transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
         "hover:border-neutral-400",
-        "focus:outline-none focus:border-ink focus:ring-2 focus:ring-ink/10",
+        "focus:outline-none focus:border-ink focus:ring-2 focus:ring-lilac",
         "data-[placeholder]:text-neutral-400",
         "disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:opacity-60",
         "aria-[invalid=true]:border-danger",
@@ -60,7 +60,7 @@ export const SelectContent = forwardRef<
         position={position}
         sideOffset={6}
         className={cn(
-          "relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-md border border-neutral-200 bg-surface shadow-overlay",
+          "relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-lg border border-ink/25 bg-surface shadow-overlay",
           "origin-[--radix-select-content-transform-origin]",
           "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
@@ -93,7 +93,7 @@ export const SelectItem = forwardRef<
       ref={ref}
       className={cn(
         "relative flex cursor-pointer select-none items-center rounded-sm py-2 pl-2.5 pr-8 text-sm text-neutral-700 outline-none",
-        "transition-colors duration-100 focus:bg-neutral-100 focus:text-ink",
+        "transition-colors duration-100 focus:bg-lilac/60 focus:text-ink",
         "data-[disabled]:pointer-events-none data-[disabled]:opacity-45",
         className,
       )}
@@ -114,7 +114,7 @@ export function SelectLabel({
   return (
     <SelectPrimitive.Label
       className={cn(
-        "px-2.5 py-1.5 text-overline font-medium uppercase tracking-[0.14em] text-neutral-400",
+        "px-2.5 py-1.5 text-overline font-bold uppercase tracking-[0.14em] text-neutral-400",
         className,
       )}
       {...props}

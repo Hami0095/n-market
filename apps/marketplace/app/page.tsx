@@ -1,4 +1,4 @@
-import { Button, InstagramGlyph, Reveal, StaggerItem } from "@marketplace/ui";
+import { InstagramGlyph, Reveal, StaggerItem } from "@marketplace/ui";
 import { ArrowRight, Store, Truck } from "lucide-react";
 import Link from "next/link";
 import { CategoryCard } from "../components/marketing/category-card";
@@ -7,6 +7,7 @@ import { ProductGrid } from "../components/marketing/product-grid";
 import { ProductRail } from "../components/marketing/product-rail";
 import { SectionHeader } from "../components/marketing/section-header";
 import { StoreCard } from "../components/marketing/store-card";
+import { TickerStrip } from "../components/marketing/ticker-strip";
 import { productsApi, settled, storesApi } from "../lib/api";
 
 /**
@@ -32,6 +33,8 @@ export default async function HomePage() {
   return (
     <>
       <Hero collage={trending.slice(0, 5)} stores={newStores} />
+
+      <TickerStrip />
 
       {/* Trending ------------------------------------------------------ */}
       {trending.length > 0 ? (
@@ -76,24 +79,105 @@ export default async function HomePage() {
             href="/categories"
           />
           <Reveal className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {categories.slice(0, 8).map((category) => (
+            {categories.slice(0, 8).map((category, index) => (
               <StaggerItem key={category.id}>
-                <CategoryCard category={category} />
+                <CategoryCard category={category} index={index} />
               </StaggerItem>
             ))}
           </Reveal>
         </section>
       ) : null}
 
+      {/* How it works ------------------------------------------------- */}
+      <section className="page-shell mt-20 sm:mt-24">
+        <h2
+          className="text-headline font-bold"
+          style={{ letterSpacing: "-0.065em" }}
+        >
+          How it works
+        </h2>
+        <div className="mt-8 grid gap-5 sm:grid-cols-2">
+          {/* Shopper card — lilac */}
+          <div
+            className="rounded-[1.6rem] p-8 sm:p-10"
+            style={{ background: "#dccbff" }}
+          >
+            <p className="text-xs font-bold uppercase tracking-widest text-ink/60">
+              For shoppers
+            </p>
+            <h3
+              className="mt-5 text-[clamp(1.6rem,3vw,2.4rem)] font-bold leading-[1.08]"
+              style={{ letterSpacing: "-0.055em", color: "#251337" }}
+            >
+              From &ldquo;price please?&rdquo;
+              <br />
+              to &ldquo;I&rsquo;ll take it.&rdquo;
+            </h3>
+            <p className="mt-5 max-w-sm text-base leading-relaxed text-ink/70">
+              Browse products from independent Pakistani shops, see real prices
+              and stock, and check out without sending a single DM.
+            </p>
+            <div className="mt-8">
+              <Link
+                href="/products"
+                className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold transition-transform hover:-translate-y-0.5"
+                style={{ background: "#251337", color: "#fcf9f2" }}
+              >
+                Start browsing
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Seller card — lime */}
+          <div
+            className="rounded-[1.6rem] p-8 sm:p-10"
+            style={{ background: "#dcff59" }}
+          >
+            <p className="text-xs font-bold uppercase tracking-widest text-ink/60">
+              For sellers
+            </p>
+            <h3
+              className="mt-5 text-[clamp(1.6rem,3vw,2.4rem)] font-bold leading-[1.08]"
+              style={{ letterSpacing: "-0.055em", color: "#251337" }}
+            >
+              Your shop.
+              <br />
+              In one link.
+            </h3>
+            <p className="mt-5 max-w-sm text-base leading-relaxed text-ink/70">
+              Connect your Instagram, add your products and make the page yours
+              with your logo and colours. Share it in your bio and manage
+              prices, orders and customers in one place.
+            </p>
+            <div className="mt-8">
+              <Link
+                href="/sell"
+                className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold transition-transform hover:-translate-y-0.5"
+                style={{ background: "#251337", color: "#fcf9f2" }}
+              >
+                Open your store
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Seller pitch -------------------------------------------------- */}
       <section className="page-shell mt-24 sm:mt-28">
-        <div className="overflow-hidden rounded-xl bg-charcoal px-6 py-14 text-canvas sm:px-12 sm:py-20">
+        <div className="overflow-hidden rounded-[1.6rem] bg-charcoal px-6 py-14 text-canvas sm:px-12 sm:py-20"
+          style={{ border: "1.5px solid #251337" }}
+        >
           <div className="grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:items-center lg:gap-16">
             <div>
-              <p className="text-overline font-medium uppercase tracking-[0.14em] text-lime">
+              <p className="text-overline font-bold uppercase tracking-[0.14em] text-lime">
                 For sellers
               </p>
-              <h2 className="mt-3 text-headline font-medium tracking-tight text-balance">
+              <h2
+                className="mt-3 text-headline font-bold text-balance"
+                style={{ letterSpacing: "-0.065em" }}
+              >
                 Your Instagram is a feed. This is a store.
               </h2>
               <p className="mt-4 max-w-xl text-sm leading-relaxed text-canvas/70 text-pretty sm:text-base">
@@ -102,20 +186,21 @@ export default async function HomePage() {
                 live in one place — no more DMs and screenshots.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Button asChild size="lg">
-                  <Link href="/sell">
-                    Open your store
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                </Button>
-                <Button
-                  asChild
-                  size="lg"
-                  variant="ghost"
-                  className="text-canvas hover:bg-canvas/10 hover:text-canvas"
+                <Link
+                  href="/sell"
+                  className="inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold transition-transform hover:-translate-y-0.5"
+                  style={{ background: "#dcff59", color: "#251337" }}
                 >
-                  <Link href="/sell#pricing">See the fees</Link>
-                </Button>
+                  Open your store
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  href="/sell#pricing"
+                  className="inline-flex items-center gap-2 rounded-full border px-6 py-3.5 text-sm font-bold text-canvas/70 transition-transform hover:-translate-y-0.5"
+                  style={{ borderColor: "rgba(255,255,255,0.2)" }}
+                >
+                  See the fees
+                </Link>
               </div>
             </div>
 
@@ -139,10 +224,10 @@ export default async function HomePage() {
               ].map(({ icon: Icon, title, body }) => (
                 <li
                   key={title}
-                  className="rounded-lg border border-canvas/15 bg-canvas/5 p-5"
+                  className="rounded-xl border border-canvas/15 bg-canvas/5 p-5"
                 >
                   <Icon className="h-5 w-5 text-lime" aria-hidden="true" />
-                  <h3 className="mt-3 text-sm font-medium">{title}</h3>
+                  <h3 className="mt-3 text-sm font-bold">{title}</h3>
                   <p className="mt-1.5 text-xs leading-relaxed text-canvas/60">
                     {body}
                   </p>

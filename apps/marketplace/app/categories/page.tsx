@@ -21,15 +21,14 @@ export default async function CategoriesPage() {
   return (
     <div className="page-shell py-10 sm:py-14">
       <header className="max-w-2xl">
-        <p className="text-overline font-medium uppercase tracking-[0.14em] text-neutral-400">
+        <p className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-violet/40 px-3 py-1 text-xs font-bold uppercase tracking-widest text-ink/70">
           Browse
         </p>
-        <h1 className="mt-2 text-headline font-medium tracking-tight">
+        <h1 className="mt-4 text-headline font-bold tracking-tight">
           Shop by category
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-neutral-500 sm:text-base">
-          Every category is filled by independent sellers, not a central
-          warehouse.
+          Every category is filled by independent sellers across Pakistan.
         </p>
       </header>
 
@@ -42,8 +41,8 @@ export default async function CategoriesPage() {
         />
       ) : (
         <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {categories.map((category) => (
-            <CategoryCard key={category.id} category={category} />
+          {categories.map((category, index) => (
+            <CategoryCard key={category.id} category={category} index={index} />
           ))}
         </div>
       )}

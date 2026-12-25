@@ -69,7 +69,7 @@ export function Field({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={transitions.fast}
-              className="flex items-center gap-1.5 text-xs font-medium text-danger"
+              className="flex items-center gap-1.5 text-xs font-bold text-danger"
             >
               <AlertCircle
                 className="h-3.5 w-3.5 shrink-0"

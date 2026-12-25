@@ -1,4 +1,4 @@
-import { InstagramGlyph, Separator } from "@marketplace/ui";
+import { InstagramGlyph } from "@marketplace/ui";
 import Link from "next/link";
 import { Logo } from "./logo";
 
@@ -45,8 +45,8 @@ const COLUMNS = [
         label: "Order support",
       },
       {
-        href: "mailto:info@trinklin.com?subject=General%20enquiry",
-        label: "General enquiries",
+        href: "mailto:info@trinklin.com?subject=General%20inquiry",
+        label: "General inquiries",
       },
     ],
   },
@@ -54,20 +54,32 @@ const COLUMNS = [
 
 export function SiteFooter() {
   return (
-    <footer className="mt-24 border-t border-neutral-200 bg-surface">
+    <footer
+      className="mt-16 pb-20 lg:mt-24 lg:pb-0"
+      style={{ background: "#251337", color: "#fcf9f2" }}
+    >
       <div className="page-shell py-14">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,1fr)]">
-          <div className="max-w-xs">
-            <Logo />
-            <p className="mt-4 text-sm leading-relaxed text-neutral-500 text-pretty">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-[1.8fr_repeat(5,minmax(0,1fr))]">
+          <div className="col-span-full max-w-sm lg:col-span-1">
+            <span
+              className="text-4xl font-bold lowercase"
+              style={{ letterSpacing: "-0.065em", color: "#dcff59" }}
+            >
+              Trinklin
+            </span>
+            <p
+              className="mt-4 text-sm leading-relaxed text-pretty"
+              style={{ color: "rgba(252,249,242,0.8)" }}
+            >
               Finds worth sharing. Every independent shop gets their own link —
               every customer discovers brands they love.
             </p>
             <a
-              href="https://instagram.com"
+              href="https://instagram.com/trinklin.pk"
               target="_blank"
               rel="noreferrer noopener"
-              className="mt-5 inline-flex items-center gap-2 text-sm text-neutral-500 transition-colors hover:text-ink"
+              className="mt-5 inline-flex items-center gap-2 text-sm transition-colors hover:underline hover:underline-offset-4"
+              style={{ color: "rgba(252,249,242,0.8)" }}
             >
               <InstagramGlyph className="h-4 w-4" />
               Follow along
@@ -76,7 +88,10 @@ export function SiteFooter() {
 
           {COLUMNS.map((column) => (
             <nav key={column.heading} aria-label={column.heading}>
-              <h2 className="text-overline font-medium uppercase tracking-[0.14em] text-neutral-400">
+              <h2
+                className="text-base font-bold tracking-tight"
+                style={{ color: "#dcff59" }}
+              >
                 {column.heading}
               </h2>
               <ul className="mt-4 space-y-2.5">
@@ -84,7 +99,8 @@ export function SiteFooter() {
                   <li key={link.href}>
                     <Link
                       href={link.href}
-                      className="text-sm text-neutral-600 transition-colors hover:text-ink"
+                      className="text-sm transition-colors hover:underline hover:underline-offset-4"
+                      style={{ color: "rgba(252,249,242,0.85)" }}
                     >
                       {link.label}
                     </Link>
@@ -95,9 +111,15 @@ export function SiteFooter() {
           ))}
         </div>
 
-        <Separator className="my-10" />
+        <div
+          className="my-10 h-px"
+          style={{ background: "rgba(252,249,242,0.1)" }}
+        />
 
-        <div className="flex flex-col gap-3 text-xs text-neutral-500 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className="flex flex-col gap-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+          style={{ color: "rgba(252,249,242,0.72)" }}
+        >
           <p>
             &copy; {new Date().getFullYear()} Trinklin &middot; Finds worth
             sharing.

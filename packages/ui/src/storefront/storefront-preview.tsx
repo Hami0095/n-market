@@ -33,19 +33,19 @@ export function StorefrontPreview({
   const sections = homepage.sections.filter((section) => section.enabled);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
-      <div className="flex items-center gap-1.5 border-b border-neutral-200 bg-white px-3 py-2">
-        <span className="h-2 w-2 rounded-full bg-neutral-300" />
-        <span className="h-2 w-2 rounded-full bg-neutral-300" />
-        <span className="h-2 w-2 rounded-full bg-neutral-300" />
-        <span className="ml-2 truncate text-[0.6875rem] text-neutral-500">
+    <div className="overflow-hidden rounded-xl border-[1.5px] border-ink bg-lilac/35 shadow-raised">
+      <div className="flex items-center gap-1.5 border-b border-ink bg-canvas px-5 py-3">
+        <span className="size-2.5 rounded-full border border-ink bg-coral [&:nth-child(2)]:bg-lime [&:nth-child(3)]:bg-lilac" />
+        <span className="size-2.5 rounded-full border border-ink bg-coral [&:nth-child(2)]:bg-lime [&:nth-child(3)]:bg-lilac" />
+        <span className="size-2.5 rounded-full border border-ink bg-coral [&:nth-child(2)]:bg-lime [&:nth-child(3)]:bg-lilac" />
+        <span className="ml-2 truncate text-xs font-bold text-ink">
           {viewport === "mobile" ? "Mobile preview" : "Desktop preview"}
         </span>
       </div>
 
-      <div className="flex justify-center overflow-x-hidden p-3">
+      <div className="tr-workspace flex justify-center overflow-x-hidden p-2 sm:p-4">
         <div
-          className="w-full overflow-hidden rounded-md shadow-sm"
+          className="w-full overflow-hidden rounded-md shadow-subtle"
           style={{ maxWidth: viewport === "mobile" ? "22rem" : "100%" }}
         >
           <StorefrontRoot theme={theme}>
@@ -81,7 +81,7 @@ export function StorefrontPreview({
       </div>
 
       {data.products.length === 0 ? (
-        <p className="border-t border-neutral-200 bg-white px-3 py-2 text-[0.6875rem] leading-relaxed text-neutral-500">
+        <p className="border-t border-neutral-200 bg-canvas px-3 py-2 text-[0.6875rem] leading-relaxed text-neutral-500">
           You have no products yet, so the product sections are empty here and
           will be empty on your storefront. Add a product to see them fill in.
         </p>

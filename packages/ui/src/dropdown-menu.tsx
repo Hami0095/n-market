@@ -38,7 +38,7 @@ export const DropdownMenuContent = forwardRef<
         ref={ref}
         sideOffset={sideOffset}
         className={cn(
-          "z-50 min-w-[11rem] overflow-hidden rounded-md border border-neutral-200 bg-surface p-1 shadow-overlay",
+          "z-50 min-w-[11rem] overflow-hidden rounded-lg border border-ink/25 bg-surface p-1 shadow-overlay",
           "origin-[--radix-dropdown-menu-content-transform-origin]",
           popoverMotion,
           className,
@@ -52,7 +52,7 @@ export const DropdownMenuContent = forwardRef<
 const itemClasses = [
   "relative flex cursor-pointer select-none items-center gap-2.5 rounded-sm px-2.5 py-2 text-sm text-neutral-700 outline-none",
   "transition-colors duration-100",
-  "focus:bg-neutral-100 focus:text-ink",
+  "focus:bg-lilac/60 focus:text-ink",
   "data-[disabled]:pointer-events-none data-[disabled]:opacity-45",
 ].join(" ");
 
@@ -118,7 +118,7 @@ export function DropdownMenuLabel({
   return (
     <DropdownMenuPrimitive.Label
       className={cn(
-        "px-2.5 py-1.5 text-overline font-medium uppercase tracking-[0.14em] text-neutral-400",
+        "px-2.5 py-1.5 text-overline font-bold uppercase tracking-[0.14em] text-neutral-400",
         className,
       )}
       {...props}
@@ -132,7 +132,7 @@ export function DropdownMenuSeparator({
 }: ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Separator>) {
   return (
     <DropdownMenuPrimitive.Separator
-      className={cn("-mx-1 my-1 h-px bg-neutral-200", className)}
+      className={cn("-mx-1 my-1 h-px bg-ink/10", className)}
       {...props}
     />
   );

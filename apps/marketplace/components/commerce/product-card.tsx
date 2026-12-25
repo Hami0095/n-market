@@ -43,13 +43,13 @@ export function ProductCard({
   const discount = discountPercent(product.price, product.compareAtPrice);
 
   return (
-    <article className={cn("group relative", className)}>
+    <article className={cn("group relative min-w-0", className)}>
       {/* ---- image → product page ---- */}
       <Link
         href={`/product/${product.slug}`}
-        className="block focus-visible:outline-none"
+        className="block rounded-xl"
       >
-        <div className="relative aspect-[4/5] overflow-hidden rounded-lg bg-neutral-100">
+        <div className="relative aspect-[4/5] overflow-hidden rounded-[1.1rem] bg-neutral-100 ring-1 ring-ink/10 transition-shadow duration-300 group-hover:shadow-raised group-hover:ring-ink sm:rounded-xl">
           {product.imageUrl ? (
             <Image
               src={product.imageUrl}
@@ -125,15 +125,15 @@ export function ProductCard({
       <Link
         href={`/product/${product.slug}`}
         className={cn(
-          "flex flex-col gap-1 focus-visible:outline-none",
+          "flex flex-col gap-1 rounded-sm",
           showStore ? "mt-1.5" : "mt-3",
         )}
       >
-        <h3 className="line-clamp-2 text-sm font-medium leading-snug text-ink">
+        <h3 className="line-clamp-2 text-base font-bold leading-tight tracking-[-0.035em] text-ink sm:text-lg">
           {product.name}
         </h3>
-        <div className="flex items-baseline gap-2">
-          <span className="text-sm font-medium tabular-nums">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-sm font-bold tabular-nums tracking-tight text-ink sm:text-base">
             {formatMoney(product.price)}
           </span>
           {product.compareAtPrice ? (
@@ -151,7 +151,7 @@ export function ProductCard({
         className={cn(
           "absolute right-2.5 top-2.5 z-10",
           "opacity-100 transition-opacity duration-200",
-          "lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100",
+          "rounded-full bg-canvas text-ink shadow-subtle hover:bg-pink",
         )}
       />
     </article>
@@ -162,7 +162,7 @@ export function ProductCard({
 export function ProductCardSkeleton() {
   return (
     <div aria-hidden="true">
-      <div className="aspect-[4/5] animate-pulse rounded-lg bg-neutral-200/70" />
+      <div className="aspect-[4/5] animate-pulse rounded-xl bg-neutral-200/70" />
       <div className="mt-3 space-y-2">
         <div className="h-2.5 w-20 animate-pulse rounded bg-neutral-200/70" />
         <div className="h-3.5 w-full animate-pulse rounded bg-neutral-200/70" />

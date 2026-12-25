@@ -119,7 +119,7 @@ export function StorefrontDesigner({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
       <div className="min-w-0">
         {actions}
 
@@ -145,8 +145,8 @@ export function StorefrontDesigner({
                     className={cn(
                       "flex items-start gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors duration-150",
                       selected
-                        ? "border-ink bg-ink/[0.03]"
-                        : "border-neutral-200 hover:border-neutral-300",
+                        ? "border-ink bg-lilac/55 shadow-[2px_3px_0_#251337]"
+                        : "border-neutral-300 hover:border-ink",
                     )}
                   >
                     <span
@@ -157,7 +157,7 @@ export function StorefrontDesigner({
                         (key) => (
                           <span
                             key={key}
-                            className="h-5 w-2.5 rounded-[2px] ring-1 ring-black/5"
+                            className="h-7 w-3 rounded-full ring-1 ring-ink/10"
                             style={{
                               background:
                                 PRESET_DEFAULTS[option.value].colors[key],
@@ -167,7 +167,7 @@ export function StorefrontDesigner({
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5 text-sm font-medium">
+                      <span className="flex items-center gap-1.5 text-sm font-bold">
                         {option.label}
                         {selected ? (
                           <Check
@@ -194,7 +194,7 @@ export function StorefrontDesigner({
 
           {tab === "brand" ? (
             <div className="grid gap-4">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 min-[400px]:grid-cols-2">
                 {COLOR_FIELDS.map((field) => (
                   <Field key={field.key} label={field.label} hint={field.hint}>
                     {(props) => (
@@ -224,7 +224,7 @@ export function StorefrontDesigner({
                               },
                             })
                           }
-                          className="font-mono text-xs uppercase"
+                          className="min-w-0 px-2 font-mono text-xs uppercase"
                         />
                       </div>
                     )}
@@ -311,9 +311,9 @@ export function StorefrontDesigner({
 
       <div className="min-w-0 lg:sticky lg:top-6">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">Preview</h2>
+          <h2 className="text-xl tracking-tight font-bold">Preview</h2>
           <div
-            className="inline-flex rounded-md border border-neutral-200 p-0.5"
+            className="inline-flex rounded-full bg-neutral-100 p-1"
             role="group"
             aria-label="Preview size"
           >
@@ -329,7 +329,7 @@ export function StorefrontDesigner({
                 aria-pressed={viewport === option.value}
                 onClick={() => setViewport(option.value)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold transition-colors duration-150",
                   viewport === option.value
                     ? "bg-ink text-canvas"
                     : "text-neutral-500 hover:text-ink",
@@ -366,7 +366,7 @@ function ChoiceRow<T extends string>({
 }) {
   return (
     <div>
-      <span className="text-xs font-medium text-neutral-600">{label}</span>
+      <span className="text-xs font-bold text-neutral-600">{label}</span>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {options.map((option) => (
           <button
@@ -375,7 +375,7 @@ function ChoiceRow<T extends string>({
             aria-pressed={value === option.value}
             onClick={() => onChange(option.value)}
             className={cn(
-              "rounded-md border px-2.5 py-1.5 text-xs transition-colors duration-150",
+              "rounded-full border px-3 py-2 text-xs transition-colors duration-150",
               value === option.value
                 ? "border-ink bg-ink text-canvas"
                 : "border-neutral-200 text-neutral-600 hover:border-neutral-300",

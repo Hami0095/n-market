@@ -83,8 +83,8 @@ export function StoreProductCard({
   );
 
   const price = (
-    <div className="flex items-baseline gap-2">
-      <span className="text-sm tabular-nums">{formatMoney(product.price)}</span>
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <span className="text-sm font-bold tabular-nums">{formatMoney(product.price)}</span>
       {product.compareAtPrice ? (
         <span
           className="text-xs line-through tabular-nums"
@@ -98,21 +98,21 @@ export function StoreProductCard({
 
   if (theme.productCard === "OVERLAY") {
     return (
-      <a href={href} className="group relative block">
+      <a href={href} className="group relative block min-w-0">
         {image}
         <div
-          className="absolute inset-x-0 bottom-0 p-3"
+          className="absolute inset-x-0 bottom-0 px-4 pb-4 pt-12"
           style={{
             background:
-              "linear-gradient(to top, rgb(0 0 0 / 0.68), transparent)",
+              "linear-gradient(to top, rgb(37 19 55 / 0.92), transparent)",
             borderRadius:
               "0 0 var(--store-card-radius) var(--store-card-radius)",
           }}
         >
-          <p className="truncate text-sm font-medium text-white">
+          <p className="truncate text-base font-bold tracking-tight text-canvas">
             {product.name}
           </p>
-          <p className="text-xs tabular-nums text-white/85">
+          <p className="text-xs tabular-nums text-canvas/85">
             {formatMoney(product.price)}
           </p>
         </div>
@@ -124,7 +124,7 @@ export function StoreProductCard({
     return (
       <a
         href={href}
-        className="group block"
+        className="group block min-w-0 transition-transform motion-safe:hover:-translate-y-1"
         style={{
           background: "var(--store-surface)",
           color: "var(--store-surface-fg)",
@@ -136,7 +136,7 @@ export function StoreProductCard({
       >
         {image}
         <div className="mt-3 space-y-1">
-          <p className="truncate text-sm font-medium">{product.name}</p>
+          <p className="truncate text-base font-bold tracking-tight">{product.name}</p>
           {price}
         </div>
       </a>
@@ -144,10 +144,10 @@ export function StoreProductCard({
   }
 
   return (
-    <a href={href} className="group block">
+    <a href={href} className="group block min-w-0 transition-transform motion-safe:hover:-translate-y-1">
       {image}
       <div className="mt-3 space-y-1">
-        <p className="truncate text-sm">{product.name}</p>
+        <p className="truncate text-base font-bold tracking-tight">{product.name}</p>
         {price}
       </div>
     </a>
@@ -168,7 +168,7 @@ function ProductGrid({
   if (products.length === 0) return null;
   return (
     <div
-      className="grid grid-cols-2"
+      className="tr-store-products grid grid-cols-2"
       style={{
         gap: "var(--store-grid-gap)",
         gridTemplateColumns: `repeat(var(--store-columns), minmax(0, 1fr))`,
@@ -196,7 +196,7 @@ function SectionHeading({
 }) {
   if (!heading && !subheading) return null;
   return (
-    <div className="mb-6">
+    <div className="mb-5">
       {heading ? <StoreHeading level={2}>{heading}</StoreHeading> : null}
       {subheading ? (
         <p className="mt-1.5 text-sm" style={{ color: "var(--store-muted)" }}>
@@ -228,7 +228,7 @@ export function StorefrontSectionView({
       return (
         <section>
           <div
-            className="relative w-full overflow-hidden"
+            className="tr-store-cover relative w-full overflow-hidden"
             style={{
               aspectRatio:
                 theme.preset === "STREETWEAR_BOLD" ? "16 / 9" : "21 / 9",
@@ -242,23 +242,23 @@ export function StorefrontSectionView({
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
-                className="h-full w-full object-cover"
+                className="absolute inset-0 h-full w-full object-cover"
               />
             ) : null}
             {image ? (
               <div
                 aria-hidden="true"
                 className="absolute inset-0"
-                style={{ background: "rgb(0 0 0 / 0.28)" }}
+                style={{ background: "linear-gradient(100deg, rgb(37 19 55 / 0.85), rgb(37 19 55 / 0.12))" }}
               />
             ) : null}
-            <div className="absolute inset-0 flex items-center">
+            <div className="relative flex min-h-full items-center py-10">
               <StoreContainer preset={theme.preset}>
-                <div className="max-w-2xl">
+                <div className="tr-store-title max-w-2xl">
                   <StoreHeading
                     level={first ? 1 : 2}
                     display
-                    className={image ? "text-white" : undefined}
+                    className={image ? "text-canvas" : undefined}
                   >
                     {content.heading || data.storeName}
                   </StoreHeading>
@@ -267,7 +267,7 @@ export function StorefrontSectionView({
                       className={cn("mt-3 max-w-lg text-sm sm:text-base")}
                       style={{
                         color: image
-                          ? "rgb(255 255 255 / 0.9)"
+                          ? "var(--color-canvas)"
                           : "var(--store-muted)",
                       }}
                     >
@@ -299,7 +299,7 @@ export function StorefrontSectionView({
         <StoreSection>
           <StoreContainer preset={theme.preset}>
             <div
-              className="flex flex-wrap items-center justify-between gap-5 px-6 py-7"
+              className="flex flex-wrap items-center justify-between gap-5 px-6 py-8"
               style={{
                 background: "var(--store-accent)",
                 color: "var(--store-on-accent)",
@@ -317,7 +317,7 @@ export function StorefrontSectionView({
               {content.ctaLabel ? (
                 <a
                   href={content.ctaHref ?? "/"}
-                  className="inline-flex items-center px-5 py-2.5 text-sm font-medium"
+                  className="inline-flex items-center px-5 py-2.5 text-base font-bold tracking-tight"
                   style={{
                     background: "var(--store-on-accent)",
                     color: "var(--store-accent)",
@@ -347,7 +347,7 @@ export function StorefrontSectionView({
                 <a
                   key={category.id}
                   href={data.categoryHref(category.slug)}
-                  className="px-4 py-2 text-sm transition-opacity duration-150 hover:opacity-75 motion-reduce:transition-none"
+                  className="px-5 py-2.5 font-bold text-sm transition-opacity duration-150 hover:opacity-75 motion-reduce:transition-none"
                   style={{
                     border:
                       "var(--store-border-width) solid var(--store-border)",
@@ -378,7 +378,7 @@ export function StorefrontSectionView({
             >
               <SectionHeading heading={content.heading} />
               <p
-                className="text-sm leading-relaxed"
+                className="text-base leading-relaxed"
                 style={{ color: "var(--store-muted)" }}
               >
                 {body}
@@ -406,7 +406,7 @@ export function StorefrontSectionView({
                 <a
                   key={category.id}
                   href={data.categoryHref(category.slug)}
-                  className="flex items-center justify-between px-5 py-6 text-sm font-medium transition-opacity duration-150 hover:opacity-80 motion-reduce:transition-none"
+                  className="flex items-center justify-between px-5 py-6 text-base font-bold tracking-tight transition-opacity duration-150 hover:opacity-80 motion-reduce:transition-none"
                   style={{
                     background: "var(--store-surface)",
                     color: "var(--store-surface-fg)",
