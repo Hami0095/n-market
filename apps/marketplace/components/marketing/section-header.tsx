@@ -27,11 +27,14 @@ export function SectionHeader({
     >
       <div className="max-w-2xl">
         {overline ? (
-          <p className="text-overline font-medium uppercase tracking-[0.14em] text-neutral-400">
+          <p className="tr-eyebrow text-overline font-bold uppercase tracking-[0.12em] text-ink">
             {overline}
           </p>
         ) : null}
-        <h2 className="mt-2 text-headline font-medium tracking-tight text-balance">
+        <h2
+          className="mt-2.5 text-headline font-bold text-balance"
+          style={{ letterSpacing: "-0.065em" }}
+        >
           {title}
         </h2>
         {description ? (
@@ -42,7 +45,7 @@ export function SectionHeader({
       </div>
 
       {href ? (
-        <Button asChild variant="ghost" size="sm" className="shrink-0">
+        <Button asChild variant="ghost" size="sm" className="shrink-0 underline decoration-2 decoration-lilac underline-offset-4 hover:decoration-ink">
           <Link href={href}>
             {linkLabel}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

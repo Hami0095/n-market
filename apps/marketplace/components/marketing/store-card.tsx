@@ -32,13 +32,13 @@ export function StoreCard({
     <Link
       href={`/creator/${store.username}`}
       className={cn(
-        "group block overflow-hidden rounded-lg border border-neutral-200 bg-surface shadow-subtle",
-        "transition-[border-color,box-shadow,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-        "hover:border-neutral-300 hover:shadow-raised motion-safe:hover:-translate-y-0.5",
+        "group block min-w-0 overflow-hidden rounded-xl border-[1.5px] border-ink bg-surface",
+        "shadow-raised transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+        "hover:shadow-[5px_7px_0_#251337] motion-safe:hover:-translate-y-1",
         className,
       )}
     >
-      <div className="relative aspect-[16/7] overflow-hidden bg-neutral-100">
+      <div className="relative tr-dots aspect-[16/7] overflow-hidden border-b border-ink bg-lilac">
         {store.coverImageUrl ? (
           <Image
             src={store.coverImageUrl}
@@ -50,7 +50,7 @@ export function StoreCard({
           />
         ) : null}
         {store.isNew ? (
-          <Badge variant="lime" size="sm" className="absolute left-3 top-3">
+          <Badge variant="lime" size="sm" className="absolute left-3 top-3 -rotate-3 border border-ink">
             New brand
           </Badge>
         ) : null}
@@ -61,13 +61,13 @@ export function StoreCard({
           <Avatar
             size="md"
             shape="squircle"
-            className="-mt-10 border-2 border-surface"
+            className="-mt-9 size-14 -rotate-6 rounded-[1rem] border-2 border-ink bg-canvas"
           >
             {store.logoUrl ? <AvatarImage src={store.logoUrl} alt="" /> : null}
             <AvatarFallback>{initialsFrom(store.name)}</AvatarFallback>
           </Avatar>
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-sm font-medium text-ink">
+            <h3 className="truncate text-xl tracking-[-0.045em] font-bold text-ink">
               {store.name}
             </h3>
             <p className="truncate text-xs text-neutral-500">
@@ -83,8 +83,9 @@ export function StoreCard({
           </p>
         ) : null}
 
-        <p className="mt-3 text-xs text-neutral-400 tabular-nums">
+        <p className="mt-4 flex items-center justify-between border-t border-ink/15 pt-3 text-xs font-bold text-ink tabular-nums">
           {pluralize(store.productCount, "product")}
+          <span aria-hidden="true" className="text-xl leading-none transition-transform motion-safe:group-hover:translate-x-1">↗</span>
         </p>
       </div>
     </Link>
@@ -95,7 +96,7 @@ export function StoreCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="overflow-hidden rounded-lg border border-neutral-200 bg-surface"
+      className="overflow-hidden rounded-xl border border-neutral-200 bg-surface"
     >
       <div className="aspect-[16/7] animate-pulse bg-neutral-200/70" />
       <div className="space-y-3 p-5">

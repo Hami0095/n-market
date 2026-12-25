@@ -89,10 +89,10 @@ export function HelpCentre() {
             </span>
           </a>
           <a
-            href="mailto:info@trinklin.com?subject=General%20enquiry"
+            href="mailto:info@trinklin.com?subject=General%20inquiry"
             className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-canvas px-4 py-2.5 font-medium text-ink transition-colors hover:border-neutral-300 hover:bg-neutral-50"
           >
-            General enquiries
+            General inquiries
             <span aria-hidden="true">&rarr;</span>
             <span className="font-normal text-neutral-500">
               info@trinklin.com

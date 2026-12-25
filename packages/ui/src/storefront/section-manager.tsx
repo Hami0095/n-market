@@ -108,19 +108,19 @@ export function SectionManager({
   }
 
   return (
-    <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200">
+    <ul className="divide-y divide-ink/15 rounded-lg border border-ink/25 bg-canvas">
       {sections.map((section, index) => {
         const expanded = open === section.id;
         return (
           <li key={section.id}>
-            <div className="flex items-center gap-3 px-3.5 py-3">
+            <div className="flex items-center gap-2 px-2.5 py-3">
               <div className="flex flex-col">
                 <button
                   type="button"
                   aria-label={`Move ${KIND_LABEL[section.kind]} up`}
                   disabled={index === 0}
                   onClick={() => move(index, -1)}
-                  className="rounded p-0.5 text-neutral-400 hover:text-ink disabled:opacity-30"
+                  className="rounded-full p-1.5 text-ink hover:bg-lilac disabled:opacity-30"
                 >
                   <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -129,7 +129,7 @@ export function SectionManager({
                   aria-label={`Move ${KIND_LABEL[section.kind]} down`}
                   disabled={index === sections.length - 1}
                   onClick={() => move(index, 1)}
-                  className="rounded p-0.5 text-neutral-400 hover:text-ink disabled:opacity-30"
+                  className="rounded-full p-1.5 text-ink hover:bg-lilac disabled:opacity-30"
                 >
                   <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -141,7 +141,7 @@ export function SectionManager({
                 aria-expanded={expanded}
                 className="min-w-0 flex-1 text-left"
               >
-                <span className="flex items-center gap-1.5 text-sm font-medium">
+                <span className="flex items-center gap-1.5 text-sm font-bold">
                   {KIND_LABEL[section.kind]}
                   <ChevronDown
                     className={cn(

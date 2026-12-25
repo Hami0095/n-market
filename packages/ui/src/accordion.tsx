@@ -38,7 +38,7 @@ export const AccordionTrigger = forwardRef<
       <AccordionPrimitive.Trigger
         ref={ref}
         className={cn(
-          "group flex flex-1 items-center justify-between gap-4 py-4 text-left text-sm font-medium text-ink",
+          "group flex flex-1 items-center justify-between gap-4 py-4 text-left text-sm font-bold text-ink",
           "transition-colors duration-150 hover:text-neutral-600",
           className,
         )}

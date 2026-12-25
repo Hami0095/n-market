@@ -10,7 +10,7 @@ const cardVariants = cva(
         /** Default: subtle border, no shadow until hovered. */
         bordered: "border border-neutral-200 shadow-subtle",
         /** Raised surfaces that sit above the page, e.g. summary panels. */
-        raised: "border border-neutral-200 shadow-raised",
+        raised: "border border-ink shadow-raised",
         /** No chrome at all — for image-led cards that supply their own frame. */
         plain: "",
         /** Inverted panel for editorial moments and empty-state callouts. */
@@ -70,7 +70,7 @@ export function CardTitle({
 }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn("text-base font-medium tracking-tight", className)}
+      className={cn("text-lg font-bold tracking-tight", className)}
       {...props}
     />
   );
